@@ -12,6 +12,7 @@
  *   ④ composer：运行中有草稿立即插入，空框停止；旧插队/排队键不再出现。
  */
 import { describe, expect, it } from "vitest";
+import { readUiShellSourceSync } from "./ui-shell-source.js";
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -30,7 +31,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const UI_DIR = join(__dirname, "..", "ui", "public");
 
 function loadSkeleton() {
-  const html = readFileSync(join(UI_DIR, "index.html"), "utf-8");
+  const html = readUiShellSourceSync();
   const body = html.match(/<body[^>]*>([\s\S]*)<\/body>/)?.[1] ?? "";
   return body.replace(/<script[\s\S]*?<\/script>/g, "");
 }

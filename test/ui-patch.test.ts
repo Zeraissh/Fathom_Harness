@@ -12,6 +12,7 @@
  * ARIA 结构，两者都不涉及"重渲染之后这些状态还在不在"。
  */
 import { describe, it, expect, beforeEach, vi } from "vitest";
+import { readUiShellSourceSync } from "./ui-shell-source.js";
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -148,7 +149,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const UI_DIR = join(__dirname, "..", "ui", "public");
 
 function loadSkeleton(): string {
-  const html = readFileSync(join(UI_DIR, "index.html"), "utf-8");
+  const html = readUiShellSourceSync();
   const body = html.match(/<body[^>]*>([\s\S]*)<\/body>/)?.[1] ?? "";
   return body.replace(/<script[\s\S]*?<\/script>/g, "");
 }
@@ -4341,7 +4342,7 @@ describe("空态给的是能点的例子", () => {
     // 二轮走查：欢迎面文案全撤（两个脸一致）——标识 + 输入框，其余交给引导
     expect(document.querySelector(".empty-tagline")).toBeNull();
     expect(document.querySelector(".empty-window-note")).toBeNull();
-    const html = readFileSync(join(UI_DIR, "index.html"), "utf-8");
+    const html = readUiShellSourceSync();
     expect(html).toMatch(/designModeActive:\s*workCatalogOpen/);
   });
 
@@ -4427,7 +4428,7 @@ describe("空态给的是能点的例子", () => {
     expect(document.querySelector("[data-design-tab]")).toBeNull();
     expect(document.querySelector("[data-work-more]")).toBeTruthy();
     expect(document.querySelector("[data-design-mode-enter]")).toBeNull();
-    const html = readFileSync(join(UI_DIR, "index.html"), "utf-8");
+    const html = readUiShellSourceSync();
     expect(html).toMatch(/data-design-mode-exit/);
     expect(html).toMatch(/function exitDesignMode/);
     expect(html).toMatch(/workCatalogOpen = false/);
@@ -4615,7 +4616,7 @@ describe("空态给的是能点的例子", () => {
       designTitle: "落地页",
     }).placeholder).toBe("要「落地页」做什么…");
 
-    const html = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "ui", "public", "index.html"), "utf-8");
+    const html = readUiShellSourceSync();
     const start = html.indexOf("function applyDraftsWorkdirSelection");
     const end = html.indexOf("async function submitNewRun");
     expect(start).toBeGreaterThan(-1);
@@ -4657,7 +4658,7 @@ describe("空态给的是能点的例子", () => {
 
   it("运行设置是一行一项的短菜单，长说明进 title", () => {
     const root = join(dirname(fileURLToPath(import.meta.url)), "..", "ui", "public");
-    const html = readFileSync(join(root, "index.html"), "utf-8");
+    const html = readUiShellSourceSync();
     const css = readFileSync(join(root, "styles.css"), "utf-8");
     const start = html.indexOf('id="run-knobs"');
     const end = html.indexOf('id="starter-gallery"');
@@ -4748,7 +4749,7 @@ describe("办公/编码脸与侧栏密度", () => {
   });
 
   it("侧栏骨架：列表前没有第三颗满宽标签钮；会话 meta 默认不占行", () => {
-    const html = readFileSync(join(UI_DIR, "index.html"), "utf-8");
+    const html = readUiShellSourceSync();
     const css = readFileSync(join(UI_DIR, "styles.css"), "utf-8");
     const searchEnd = html.indexOf('id="run-list"');
     const chrome = html.slice(html.indexOf('id="sidebar"'), searchEnd);
@@ -5567,7 +5568,7 @@ describe("deriveScopeSummary：上排控件的一行摘要", () => {
   });
 
   it("宿主接线：details 包住控件本体、摘要由纯函数派生、展开状态进偏好、观察器跟进", () => {
-    const html = readFileSync(join(__dirname, "..", "ui", "public", "index.html"), "utf-8");
+    const html = readUiShellSourceSync();
     expect(html).toMatch(/<details class="composer-scope" id="composer-scope">/);
     expect(html).toMatch(/deriveScopeSummary\(\{/);
     expect(html).toMatch(/agent\.ui\.pref\.composerScope/);

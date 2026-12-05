@@ -23,6 +23,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { readUiShellSource } from "./ui-shell-source.js";
 import { capabilityChips, deriveAssemblyBar, patchCapabilityBar } from "../ui/public/app.js";
 
 const state = (over = {}) => ({ runConfig: {}, verify: false, ...over });
@@ -123,7 +124,7 @@ function syncComposerRegion(html) {
 
 describe("装配条挂载点（防再次脱钩）", () => {
   it("index.html 里有能力条与理由弹层两个容器", async () => {
-    const html = await readFile(join(process.cwd(), "ui/public/index.html"), "utf8");
+    const html = await readUiShellSource();
     expect(html).toContain('id="composer-capability-chips"');
     expect(html).toContain('id="composer-capability-why"');
   });
@@ -136,7 +137,7 @@ describe("装配条挂载点（防再次脱钩）", () => {
 
   it("parts.assembly 指向的 id 与 index.html 对得上（两边同名才算接线）", async () => {
     const [html, app] = await Promise.all([
-      readFile(join(process.cwd(), "ui/public/index.html"), "utf8"),
+      readUiShellSource(),
       readFile(join(process.cwd(), "ui/public/app.js"), "utf8"),
     ]);
     const ids = [...app.matchAll(/getElementById\("(composer-capability-[a-z]+)"\)/g)].map((m) => m[1]);
@@ -145,14 +146,14 @@ describe("装配条挂载点（防再次脱钩）", () => {
   });
 
   it("syncComposer 一带真的调用 patchCapabilityBar（不是只在 import/注释里出现）", async () => {
-    const html = await readFile(join(process.cwd(), "ui/public/index.html"), "utf8");
+    const html = await readUiShellSource();
     // 只锁函数体一带：名字在 603 行的 import 列表里也出现，全文件断言会把
     // 「import 了但没调用」当成「线还在」——删掉调用那一行它照样全绿。
     expect(syncComposerRegion(html)).toContain("patchCapabilityBar(");
   });
 
   it("syncComposer 一带的核查格接的是 verifyToggle 的接线，不只是提到过它", async () => {
-    const html = await readFile(join(process.cwd(), "ui/public/index.html"), "utf8");
+    const html = await readUiShellSource();
     // 断言**接线表达式本身**，不是"这一带出现过这个名字"：函数体里的注释
     // 也写着 verifyToggle（说明"真值是 verifyToggle.checked"），只 toContain
     // 名字的话，把接线删掉、注释留着，它照样绿——这正是上面那条调用点锁

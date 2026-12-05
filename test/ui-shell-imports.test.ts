@@ -15,11 +15,12 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { readUiShellScriptSync } from "./ui-shell-source.js";
 
 describe("壳用了 app.js 的名字就必须 import", () => {
   it("没有「用了却没引入」的缝", () => {
     const app = readFileSync(join(__dirname, "..", "ui", "public", "app.js"), "utf-8");
-    const html = readFileSync(join(__dirname, "..", "ui", "public", "index.html"), "utf-8");
+    const html = readUiShellScriptSync();
 
     // app.js 的全部导出名：逐个 export 声明 + 汇总形式的 export { ... }
     const exported = new Set();

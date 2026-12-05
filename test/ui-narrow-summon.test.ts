@@ -19,6 +19,7 @@
  *           位置关系。那要真实视口截图；本轮没起宿主（台账里记了原因）。
  */
 import { describe, expect, it } from "vitest";
+import { readUiShellSourceSync } from "./ui-shell-source.js";
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -176,7 +177,7 @@ describe("T15 窄屏召出钮自成一行", () => {
   });
 
   it("同键开/关与钮行的归属没被动过（plan 4 骨架不回退）", () => {
-    const indexHtml = readFileSync(join(__dirname, "..", "ui", "public", "index.html"), "utf-8");
+    const indexHtml = readUiShellSourceSync();
     // 同键开/关：再点当前这只就收起
     expect(indexHtml).toMatch(/!now\.vis\.collapsed\s*&&\s*now\.pref\.surface\s*===\s*surface/);
     expect(indexHtml).toMatch(/railClose\(\)/);

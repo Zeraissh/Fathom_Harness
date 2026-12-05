@@ -18,6 +18,7 @@
  * 不列出的字段在对话面**静默蒸发**——本仓已经在这上面栽过（blockers）。
  */
 import { describe, expect, it } from "vitest";
+import { readUiShellSource } from "./ui-shell-source.js";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { deriveNextSuggestion, projectCompletion } from "../ui/public/app.js";
@@ -121,7 +122,7 @@ describe("projectCompletion 不许把 nextStep 漏掉", () => {
  */
 describe("Tab 采纳的接线（源码锁）", () => {
   it("index.html：Tab 拦截必须挂在「有建议」这个前提上", async () => {
-    const html = await readFile(join(process.cwd(), "ui/public/index.html"), "utf8");
+    const html = await readUiShellSource();
     expect(html).toContain("deriveNextSuggestion");
     expect(html).toMatch(/e\.key === "Tab"[\s\S]{0,220}?pendingNextSuggestion/);
     // 幽灵是真的写进 placeholder，不是另起一个没人看的元素

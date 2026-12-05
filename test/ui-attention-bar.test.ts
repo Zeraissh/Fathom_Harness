@@ -17,6 +17,7 @@
  *   接线  ：宿主在通知中心之后挂、与 boardApi 同一节拍刷新
  */
 import { describe, it, expect, beforeEach, vi } from "vitest";
+import { readUiShellSourceSync } from "./ui-shell-source.js";
 import {
   createNotificationStore,
   applyRunEventToStore,
@@ -333,7 +334,7 @@ describe("T20 呼吸点的样式判据", () => {
 // ---------------------------------------------------------------
 
 describe("T20 宿主接线", () => {
-  const indexHtml = readFileSync(join(here, "..", "ui", "public", "index.html"), "utf8");
+  const indexHtml = readUiShellSourceSync();
 
   it("侧栏顶部有挂载点，且在会话列表与新建钮之前", () => {
     const mountAt = indexHtml.indexOf('id="attention-mount"');
@@ -347,8 +348,8 @@ describe("T20 宿主接线", () => {
   });
 
   it("★ 挂载排在通知中心就绪之后（没 store 可读时白挂一次）", () => {
-    const notifAt = indexHtml.indexOf('import("./features/notifications.js")');
-    const attnAt = indexHtml.indexOf('import("./features/attention-bar.js")');
+    const notifAt = indexHtml.indexOf('import("/features/notifications.js")');
+    const attnAt = indexHtml.indexOf('import("/features/attention-bar.js")');
     expect(notifAt).toBeGreaterThan(-1);
     expect(attnAt).toBeGreaterThan(notifAt);
   });

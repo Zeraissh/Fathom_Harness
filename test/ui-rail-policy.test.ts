@@ -10,6 +10,7 @@
  *   · 记忆一份，且能从两个旧键迁移
  */
 import { describe, it, expect } from "vitest";
+import { readUiShellSourceSync } from "./ui-shell-source.js";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -336,7 +337,7 @@ describe("shouldYieldSidebar：窄窗左栏让位（与右列同一份预算）"
 });
 
 describe("宿主接线锁（index.html）", () => {
-  const html = readFileSync(join(__dirname, "..", "ui", "public", "index.html"), "utf-8");
+  const html = readUiShellSourceSync();
 
   it("让位判据用纯函数、收起不写用户偏好、各选会话路径与 resize 都接", () => {
     expect(html).toMatch(/shouldYieldSidebar\(\{/);
@@ -467,7 +468,7 @@ describe("railVisibility：内容驱动（欢迎页不显示 / 窄档不抢屏�
 });
 
 describe("宿主接线锁（index.html）：内容驱动的把手/角标/遮罩", () => {
-  const html = readFileSync(join(__dirname, "..", "ui", "public", "index.html"), "utf-8");
+  const html = readUiShellSourceSync();
 
   it("把手与遮罩存在，可见性走纯函数", () => {
     expect(html).toMatch(/id="right-rail-handle"/);
@@ -547,7 +548,7 @@ describe("右栏的第三只面板：review（计划 3 · T7 → 计划 4 改名
 });
 
 describe("宿主接线锁（index.html + app.js）：「在右栏审阅 →」与 review:reveal（计划 3 · T7）", () => {
-  const html = readFileSync(join(__dirname, "..", "ui", "public", "index.html"), "utf-8");
+  const html = readUiShellSourceSync();
   const app = readFileSync(join(__dirname, "..", "ui", "public", "app.js"), "utf-8");
 
   it("「在右栏审阅 →」接线：app.js 画带挂钩的按钮，宿主点击接 showRailSurface({ surface: \"review\" })", () => {
@@ -574,7 +575,7 @@ describe("宿主接线锁（index.html + app.js）：「在右栏审阅 →」�
  * 新形态的 CSS 变量。锁的主体在 index.html / app.js 的源码文本上。
  */
 describe("召出钮与 paintRightRail 的接线（计划 4 · T3）", () => {
-  const html = readFileSync(join(__dirname, "..", "ui", "public", "index.html"), "utf-8");
+  const html = readUiShellSourceSync();
   const appJs = readFileSync(join(__dirname, "..", "ui", "public", "app.js"), "utf-8");
 
   it("★ 两脸的钮都在对话头部渲染（app.js），且都带 data-rail-surface", () => {
@@ -702,7 +703,7 @@ describe("召出钮与 paintRightRail 的接线（计划 4 · T3）", () => {
  * paintRightRail 四条 data-* 写者锁（任务 3 定向复审 Minor 6：写者无锁 ⇒ 删掉照绿）。
  */
 describe("计划 4 · T4：同键开/关 + showRailSurface 改名 + 写者锁", () => {
-  const html = readFileSync(join(__dirname, "..", "ui", "public", "index.html"), "utf-8");
+  const html = readUiShellSourceSync();
 
   it("★ 同键开/关：同面 ⇒ 收起，异面 ⇒ 换面（两件事必须分开）", () => {
     // 锚是 T3 落地时的委托原文（F7 锁同锚）；若它变了，先改成真锚再写断言
@@ -770,7 +771,7 @@ describe("过渡垫摘除（计划 4 · T3）：策略层不再发旧名、CSS �
  * 变量没人写就恒 0px，浮层照样盖住键，而灯全绿（"两半只锁一半"本族）。
  */
 describe("计划 4 · T5 修复轮：`--rail-float-top` 的写者（index.html 的 paintRightRail）", () => {
-  const html = readFileSync(join(__dirname, "..", "ui", "public", "index.html"), "utf-8");
+  const html = readUiShellSourceSync();
 
   it("★ 写了 `--rail-float-top`，且值来自**实测**的头部下沿（写成常量就是死的）", () => {
     // ★ 方向取自现读的仓库：**测量在前、写点在后**（`const floatTop = …` 之后才是

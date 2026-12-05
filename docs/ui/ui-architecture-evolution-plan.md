@@ -1,0 +1,77 @@
+# Fathom_Harness UI 长期架构演进与可维护性治理计划
+
+> **状态**：执行中（2026-12-04 立项）
+> **技术栈选型**：**React 19 + TypeScript + Vite + CSS Modules**（采用绞杀榕模式渐进迁移，服务端继续保持零前端运行时依赖）
+> **适用范围**：前端 `ui/public/` → `ui/web/`、后端 `ui/server.ts` → `ui/server/*`、跨端同步 `cross-app/`、以及 UI 测试与 Playwright 真实浏览器回归基建。
+> **与旧约束的关系**：本计划正式替代 [ui-optimization-plan-20260922.md](./ui-optimization-plan-20260922.md) 第六节中“前端零构建、不引入框架”的历史约定；现有 SSE 事件流协议、设计令牌（Design Tokens）与 4 套主题体系继续沿用。
+
+---
+
+## 一、背景与立项基线（2026-12-04 实测）
+
+| 维度 | 现状数据 | 核心痛点 |
+|---|---|---|
+| 代码规模 | `ui/` 总计 **70,591 行**（为核心引擎 `src/` 35,193 行的 2 倍） | UI 复杂度远超原生手拼 DOM 的舒适区 |
+| 四大单体 | `ui/server.ts`（14,785 行）、`ui/public/app.js`（12,692 行）、`ui/public/styles.css`（11,779 行）、`ui/public/index.html`（6,911 行，含 6,388 行内联 `<script>`） | 占 `ui/` 65%，改一处牵动全局，人和 AI 均难以局部推理 |
+| 类型安全 | 客户端 5 万+ 行纯 `.js` + 内联脚本无 TypeScript 覆盖 | 前后端口径易漂移、重构缺乏编译期兜底 |
+| 样式与断点 | 1.18 万行全局 CSS，分散 4 套断点（700 / 900 / ~936 / 1024px） | 样式层叠串味、窄屏布局反复回退 |
+| 测试形态 | 77 个 `test/ui-*.test.ts` 中有 24 个文件共 147 处 `readFileSync` 源码静态锁 | 重构阻力大，但挡不住真实浏览器的布局与级联问题 |
+
+---
+
+## 二、总体路线（Phase 0 → Phase 4）
+
+采用 **绞杀榕（Strangler Fig）** 策略，保证每个阶段结束后产品都可独立构建、发布与验收，不做停摆式大重写：
+
+1. **Phase 0（止血与拆壳）**：不引入新框架，先抽离 `index.html` 6,388 行内联脚本到 `ui/public/shell/main.js`，拆分 `styles.css` 为模块文件并收敛断点，修复长期存在的 UI 基线红测。
+2. **Phase 1（现代前端底座与双轨桥接）**：搭建 `ui/web/`（React 19 + TypeScript + Vite + CSS Modules），沉淀前后端共享类型 `ui/shared/api-types.ts`，建立 `StateStore` + `mountIsland` 桥接层，让新组件与旧页面共享同一份状态并存运行。
+3. **Phase 2（后端 `ui/server.ts` 领域拆分）**：可与 Phase 1 并行。将 14,785 行 `ui/server.ts` 按领域拆入 `ui/server/`（`http.ts`、`static.ts`、`sse.ts`、`run-manager.ts`、`routes/*.ts`），原 `ui/server.ts` 退化为 ~150 行入口并保持全部既有导出兼容。
+4. **Phase 3（结合 P2 功能逐波次“绞杀”旧前端）**：立下铁律——不再往 `app.js` / `shell/main.js` / `styles.css` 新增功能。结合 P2 需求（T22–T27）分 5 波次将独立浮层 → 左侧栏 → 右栏工作台 → 产物画布 → 对话流主干迁入 React 19，并逐波次删除旧代码。
+5. **Phase 4（测试基建升级与真实浏览器回归）**：贯穿各阶段。退役被 TS 编译器替代的源码锁，将业务断言迁往 Vitest + Testing Library，将视觉/主题/窄屏断点评测升级为基于 `eval/e2e-web.ts`（Playwright + mock-provider 零 Token）的自动化视口回归门禁。
+
+---
+
+## 三、阶段任务拆解与验收标准
+
+### Phase 0：止血与拆壳
+- **P0-1 抽离 `index.html` 内联脚本**：将第 523–6911 行迁至 `ui/public/shell/main.js`；同步更新 `cross-app/scripts/sync-ui.mjs` 与相关静态锁测试；`index.html` 回归 ~520 行纯 HTML 骨架。
+- **P0-2 拆分 `styles.css` 与收敛断点**：拆分为 `ui/public/styles/{tokens,themes,layout}.css` 与 `components/*.css`，入口 `styles.css` 保持 `@import` 顺序等价；将 700 / 900 / ~936 / 1024px 断点收敛为统一规范。
+- **P0-3 洗绿 UI 测试基线**：排查并修复 `test/ui-patch.test.ts`、`test/ui-handoff.test.ts` 等长期基线红测，恢复“UI 测试全绿”硬门禁。
+
+### Phase 1：React 19 + Vite + TypeScript 底座
+- **P1-1 建立 `ui/web/` 工程**：接入 React 19、Vite、TypeScript、CSS Modules；配置 `npm run ui:dev`（HMR + 代理 `/api` `/vendor` 到 `127.0.0.1:4173`）与 `npm run build` 统一产物输出到 `dist/ui/public/`；更新 `cross-app/scripts/sync-ui.mjs`。
+- **P1-2 前后端共享协议类型**：新建 `ui/shared/api-types.ts`，覆盖 Run Meta、SSE Events、Approval、PlanGate、AskUser、TouchedFiles、WorkspaceFace 等核心契约。
+- **P1-3 双轨桥接层与首个试点 Island**：实现 `ui/web/bridge/store.ts`（`useSyncExternalStore` 兼容）与 `mountIsland.tsx`，将一个轻量区域（如侧栏顶部待处理条或命令面板）迁为首个 React 19 组件并在 4 主题下验证通过。
+
+### Phase 2：后端 `ui/server.ts` 领域拆分
+- **P2-1 抽离基础设施层**：`ui/server/http.ts`、`ui/server/static.ts`、`ui/server/sse.ts`。
+- **P2-2 抽离运行编排核心**：`ui/server/run-manager.ts`（run 生命周期、审批、计划门、ask_user、预算追加）。
+- **P2-3 按领域拆分路由**：`ui/server/routes/{runs,workspace,artifacts,git-pr,settings,collab}.ts`，原 `ui/server.ts` 收敛为组装入口并保持向后兼容。
+
+### Phase 3：结合 P2 功能（T22–T27）逐波次迁移
+- **Wave 1（独立浮层）**：命令面板、通知中心（含 T27 主动通知）、设置弹窗 → 淘汰 `command-palette.js` / `notifications.js` / `settings.js`。
+- **Wave 2（左侧栏）**：侧栏容器、双脸分组（T22）、待处理条、运行指挥中心（T26）→ 淘汰 `attention-bar.js` / `command-center.js`。
+- **Wave 3（右栏工作台）**：Work 脸四段工作台（T23）、Code 脸 Changes/Preview/Files + PR 条（T24）→ 淘汰 `changes-panel.js` / `file-tree.js` / `preview-dock.js` / `review-mode.js` / `github-pr.js`。
+- **Wave 4（产物画布）**：产物内联预览画布（T25）→ 淘汰 `artifact-canvas.js` / `artifacts.js` / `file-preview.js`。
+- **Wave 5（主干收口）**：对话流、决策坞（Action Dock）、统一 Composer → 切换为单一 React 根，删除旧 `app.js` 渲染层、`dom/patch.js`、`core/diff.js`、`shell/main.js`。
+
+### Phase 4：测试基建升级
+- **P4-1 退役冗余源码锁**：随着 TS 编译覆盖，退役 `ui-shell-imports.test.ts` 等纯语法/引入类静态锁。
+- **P4-2 组件行为测试**：将口径与状态机锁迁至 Vitest + `@testing-library/react`。
+- **P4-3 Playwright 零 Token 视口回归门禁**：扩展 `eval/e2e-web.ts`，自动巡检 1440px / 900px / 640px × 4 主题的溢出、覆盖层暗色域与 axe-core 无障碍零违规。
+
+---
+
+## 四、执行台账
+
+| 阶段 | 任务项 | 状态 | 提交 / 备注 |
+|---|---|---|---|
+| Phase 0 | P0-1 抽离 `index.html` 内联脚本至 `ui/public/shell/main.js` | ✅ 已完成 | `index.html` 6912→527 行；23 个静态锁测试通过 `ui-shell-source.ts` 对齐全绿；`build` + `cross-app sync:ui` 验证通过 |
+| Phase 0 | P0-2 拆分 `styles.css` 与收敛响应式断点 | ⏳ 下一步 | — |
+| Phase 0 | P0-3 洗绿 UI 测试基线 | ⬜ 待开始 | — |
+| Phase 1 | P1-1 `ui/web/` React 19 + Vite + TS 工程底座 | ⬜ 待开始 | — |
+| Phase 1 | P1-2 `ui/shared/api-types.ts` 共享协议类型 | ⬜ 待开始 | — |
+| Phase 1 | P1-3 双轨 `StateStore` + `mountIsland` 试点 | ⬜ 待开始 | — |
+| Phase 2 | P2-1~P2-3 `ui/server.ts` 领域拆分 | ⬜ 待开始 | 可与 Phase 1 并行 |
+| Phase 3 | Wave 1~5 结合 P2（T22–T27）逐模块迁移 | ⬜ 待开始 | — |
+| Phase 4 | P4-1~P4-3 源码锁迁移 + Playwright 回归门禁 | ⬜ 待开始 | 贯穿各阶段 |

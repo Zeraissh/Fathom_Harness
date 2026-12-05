@@ -787,11 +787,10 @@ describe("MCP / Skills 小型市场", () => {
  * 写「默认关；需要时再开」，而新对话实际带着核查开跑（首跑 meta.verify=true）。
  * 活页复现：清档启动 → 勾选态 true → 真跑一轮 verify:true。
  */
+import { readUiShellSourceSync } from "./ui-shell-source.js";
+
 describe("U2 · Code 脸核查出发状态跟设置中心同源", () => {
-  const html = readFileSync(
-    join(dirname(fileURLToPath(import.meta.url)), "../ui/public/index.html"),
-    "utf8",
-  );
+  const html = readUiShellSourceSync();
 
   it("codeVerifyPref 初值来自设置默认值，不再是硬编码 true", () => {
     expect(html).toMatch(/let codeVerifyPref = composerDefaults\(uiSettings\)\.verify;/);

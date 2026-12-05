@@ -4,6 +4,7 @@
  * 守的是「看得见的列表必须用 --surface / --text」，以及升级后事实源仍是 select。
  */
 import { describe, it, expect, beforeEach } from "vitest";
+import { readUiShellSourceSync } from "./ui-shell-source.js";
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -78,7 +79,7 @@ describe("防再犯：可见下拉必须自绘", () => {
   });
 
   it("骨架、设置、定时任务都会走 upgradeSelects", () => {
-    const html = readFileSync(join(root, "ui/public/index.html"), "utf-8");
+    const html = readUiShellSourceSync();
     const settings = readFileSync(join(root, "ui/public/features/settings.js"), "utf-8");
     const schedules = readFileSync(join(root, "ui/public/features/schedules.js"), "utf-8");
     expect(html).toContain('from "/features/theme-select.js"');

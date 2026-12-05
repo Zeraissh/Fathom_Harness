@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // @ts-nocheck
 import { beforeEach, describe, expect, it } from "vitest";
+import { readUiShellSourceSync } from "./ui-shell-source.js";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,7 +15,7 @@ import {
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
 function loadSkeleton() {
-  const html = readFileSync(join(__dirname, "..", "ui", "public", "index.html"), "utf-8");
+  const html = readUiShellSourceSync();
   const body = html.match(/<body[^>]*>([\s\S]*)<\/body>/)?.[1] ?? "";
   return body.replace(/<script[\s\S]*?<\/script>/g, "");
 }

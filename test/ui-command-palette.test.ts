@@ -8,6 +8,7 @@
  *   DOM 层  ：jsdom 里真实初始化，验证唤起、listbox 语义、键盘导航、焦点陷阱、关闭
  */
 import { describe, it, expect, beforeEach, vi } from "vitest";
+import { readUiShellSourceSync } from "./ui-shell-source.js";
 import {
   fuzzyScore,
   staticCommands,
@@ -233,7 +234,7 @@ describe("buildPaletteItems 分组扁平列表", () => {
  */
 describe("T19 命令面板：排序、条数与关键词", () => {
   const here = dirname(fileURLToPath(import.meta.url));
-  const indexHtml = readFileSync(join(here, "..", "ui", "public", "index.html"), "utf8");
+  const indexHtml = readUiShellSourceSync();
 
   /** 从 index.html 里把宿主注册的外部命令 id 全抓出来（静态分析——它们在单测里不会真跑） */
   function hostRegisteredIds() {

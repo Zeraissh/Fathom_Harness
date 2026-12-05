@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, it, expect, beforeEach, vi } from "vitest";
+import { readUiShellSourceSync } from "./ui-shell-source.js";
 import {
   parseUsageReport,
   formatUsd,
@@ -317,7 +318,7 @@ describe("deriveSpendFace 今日 / 本次花费", () => {
   });
 
   it("宿主断线刷新不把已有台账抹成空", () => {
-    const html = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "ui", "public", "index.html"), "utf-8");
+    const html = readUiShellSourceSync();
     expect(html).toContain("断线时保留上次读数");
     expect(html).toContain('data-spend-text>本机花费');
     expect(html).toContain("本机今日花费（全部工作目录）还在加载");

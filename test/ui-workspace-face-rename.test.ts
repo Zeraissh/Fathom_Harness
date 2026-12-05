@@ -16,9 +16,11 @@ import { fileURLToPath } from "node:url";
 import { normalizeWorkspaceFace as normalizeClient } from "../ui/public/app.js";
 import { normalizeWorkspaceFace as normalizeServer, WORKSPACE_FACES } from "../ui/history.js";
 
+import { readUiShellSourceSync } from "./ui-shell-source.js";
+
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const read = (...p: string[]) => readFileSync(join(__dirname, "..", ...p), "utf-8");
-const indexHtml = read("ui", "public", "index.html");
+const indexHtml = readUiShellSourceSync();
 
 describe("T16 面值归一（前后端同一张表）", () => {
   const TABLE: [unknown, string | null][] = [
@@ -83,6 +85,7 @@ describe("T16 验收：ui/ 里的 office 只剩迁移兼容分支", () => {
    */
   const FILES = [
     ["ui", "public", "index.html"],
+    ["ui", "public", "shell", "main.js"],
     ["ui", "public", "app.js"],
     ["ui", "public", "styles.css"],
     ["ui", "server.ts"],

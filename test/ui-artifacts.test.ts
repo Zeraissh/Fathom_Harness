@@ -4,6 +4,7 @@
  * （源码文本锁——只读 index.html，不启宿主）。
  */
 import { describe, expect, it } from "vitest";
+import { readUiShellSource } from "./ui-shell-source.js";
 import { mkdir, readFile, utimes, writeFile } from "node:fs/promises";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -110,7 +111,7 @@ describe("扫描 workdir 与目录指纹", () => {
 });
 
 describe("标签条与产物条共用一个真值源（计划 2 · 任务 6）", () => {
-  const html = () => readFile(join(process.cwd(), "ui/public/index.html"), "utf8");
+  const html = () => readUiShellSource();
 
   it("标签条读的是既有派生，不是自己那份「点开过的」", async () => {
     const source = await html();

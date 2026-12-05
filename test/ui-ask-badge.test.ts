@@ -9,6 +9,7 @@
  * 样式侧（令牌 / 字号下限 / 禁裸 hex）由 ui-app.test.ts 的静态门禁守护，这里不重复。
  */
 import { describe, it, expect, beforeEach } from "vitest";
+import { readUiShellSourceSync } from "./ui-shell-source.js";
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,7 +19,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const UI_DIR = join(__dirname, "..", "ui", "public");
 
 function loadSkeleton(): string {
-  const html = readFileSync(join(UI_DIR, "index.html"), "utf-8");
+  const html = readUiShellSourceSync();
   const body = html.match(/<body[^>]*>([\s\S]*)<\/body>/)?.[1] ?? "";
   return body.replace(/<script[\s\S]*?<\/script>/g, "");
 }

@@ -18,6 +18,7 @@
  *           copy 走 buildErrorCopyText）
  */
 import { describe, it, expect, beforeEach, vi } from "vitest";
+import { readUiShellSourceSync } from "./ui-shell-source.js";
 import {
   isRateLimitError,
   deriveErrorActions,
@@ -195,7 +196,7 @@ describe("T21 错误卡 DOM", () => {
 // ---------------------------------------------------------------
 
 describe("T21 宿主接线", () => {
-  const indexHtml = readFileSync(join(here, "..", "ui", "public", "index.html"), "utf8");
+  const indexHtml = readUiShellSourceSync();
 
   it("宿主注入 onErrorAction（否则三颗钮点了字节级零变化）", () => {
     expect(indexHtml).toMatch(/onErrorAction:\s*\(action, state\)\s*=>/);

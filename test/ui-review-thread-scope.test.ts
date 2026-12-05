@@ -31,8 +31,10 @@ import {
   THREAD_SEQ_STRIDE,
 } from "../ui/public/app.js";
 
+import { readUiShellSourceSync } from "./ui-shell-source.js";
+
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const indexHtml = readFileSync(join(__dirname, "..", "ui", "public", "index.html"), "utf-8");
+const indexHtml = readUiShellSourceSync();
 
 const toolCall = (seq, name, input, id) => ({ type: "tool_call", seq, name, input, toolUseId: id });
 const okResult = (seq, id) => ({ type: "tool_result", seq, toolUseId: id, resultIsError: false });

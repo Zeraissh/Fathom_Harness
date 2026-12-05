@@ -8,6 +8,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { readUiShellSource } from "./ui-shell-source.js";
 import {
   foldNoiseEntries,
   noiseGroupOf,
@@ -17,7 +18,7 @@ import {
 } from "../ui/public/features/file-tree.js";
 
 const css = () => readFile(join(process.cwd(), "ui/public/styles.css"), "utf8");
-const html = () => readFile(join(process.cwd(), "ui/public/index.html"), "utf8");
+const html = () => readUiShellSource();
 
 /** 从 CSS 里抠出某个选择器的规则块（第一个匹配）。
  *

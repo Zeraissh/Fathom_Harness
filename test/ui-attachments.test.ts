@@ -9,6 +9,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { readUiShellSource } from "./ui-shell-source.js";
 import {
   parseAttachmentLine,
   stripAttachmentLine,
@@ -74,7 +75,7 @@ describe("splitUserMessageAttachments：编号进 refs，兼容性进 attachment
 });
 
 describe("接线锁（计划 1 的教训：锁接线表达式本身，不锁'这一带出现过这个名字'）", () => {
-  const html = () => readFile(join(process.cwd(), "ui/public/index.html"), "utf8");
+  const html = () => readUiShellSource();
 
   it("上传写进输入框的是带编号的行", async () => {
     const source = await html();
@@ -103,7 +104,7 @@ describe("接线锁（计划 1 的教训：锁接线表达式本身，不锁'这
 describe("上传上限不许有两个真值源", () => {
   it("index.html 的客户端预检常量与 server.ts 的上限相等", async () => {
     const [html, server] = await Promise.all([
-      readFile(join(process.cwd(), "ui/public/index.html"), "utf8"),
+      readUiShellSource(),
       readFile(join(process.cwd(), "ui/server.ts"), "utf8"),
     ]);
     const client = html.match(/UPLOAD_MAX_BYTES_CLIENT\s*=\s*([\d_]+)/)?.[1]?.replace(/_/g, "");
@@ -117,7 +118,7 @@ describe("上传上限不许有两个真值源", () => {
 });
 
 describe("上传的接线锁（锁表达式本身，不锁'这一带出现过这个名字'）", () => {
-  const html = () => readFile(join(process.cwd(), "ui/public/index.html"), "utf8");
+  const html = () => readUiShellSource();
 
   it("走的是能报进度的 XHR，不是 fetch（fetch 没有上传进度）", async () => {
     const source = await html();
@@ -139,7 +140,7 @@ describe("上传的接线锁（锁表达式本身，不锁'这一带出现过这
 });
 
 describe("Fix round 1 的两条接线锁", () => {
-  const html = () => readFile(join(process.cwd(), "ui/public/index.html"), "utf8");
+  const html = () => readUiShellSource();
 
   it("超限条目不挂重试钮——预检会原样再拦一次、点了没反应（canRetry 判据必须在失败分支里）", async () => {
     const source = await html();
@@ -163,7 +164,7 @@ describe("Fix round 1 的两条接线锁", () => {
 });
 
 describe("终审 fix round 的接线锁（编号 gate / 落盘判据 / 切走分支记 info）", () => {
-  const html = () => readFile(join(process.cwd(), "ui/public/index.html"), "utf8");
+  const html = () => readUiShellSource();
 
   it("删除按「有没有落过盘」（absolutePath）分流，不是 status===\"done\"——切走对话那条 status 是 failed 但文件确实在 uploads/，按 status 判就成静默孤儿", async () => {
     const source = await html();
@@ -204,7 +205,7 @@ describe("终审 fix round 的接线锁（编号 gate / 落盘判据 / 切走分
 });
 
 describe("缩略图条只给已落盘有编号的条目（review 的 Important）", () => {
-  const html = () => readFile(join(process.cwd(), "ui/public/index.html"), "utf8");
+  const html = () => readUiShellSource();
 
   it("缩略图只给已落盘且有编号的条目标引用钮（否则会插出 Image #undefined）", async () => {
     const source = await html();

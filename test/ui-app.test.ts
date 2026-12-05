@@ -21,6 +21,7 @@
  *   核查未通过·时间线: main/rework 来源区分
  */
 import { describe, expect, it } from "vitest";
+import { readUiShellSourceSync } from "./ui-shell-source.js";
 import {
   createInitialState,
   reduceEvent,
@@ -676,7 +677,7 @@ describe("reduceEvent", () => {
   });
 
   it("14c. 文档标题与侧栏字标落地 FATHOM", () => {
-    const html = readFileSync(join(__dirname, "..", "ui", "public", "index.html"), "utf-8");
+    const html = readUiShellSourceSync();
     expect(html).toContain("<title>FATHOM</title>");
     expect(html).toContain("<h1>FATHOM</h1>");
     expect(html).not.toContain("FATHOM 控制台");
@@ -720,7 +721,7 @@ describe("reduceEvent", () => {
   });
 
   it("14d. 侧栏：通知与主题在顶栏，底栏留其余工具，新建在列表之上", () => {
-    const html = readFileSync(join(__dirname, "..", "ui", "public", "index.html"), "utf-8");
+    const html = readUiShellSourceSync();
     expect(html).not.toMatch(/id="palette-open-btn"/);
     expect(html).not.toMatch(/id="usage-open-btn"/);
     const header = html.indexOf("sidebar-header");
@@ -1492,7 +1493,7 @@ describe("AC6 窄屏 CSS", () => {
   });
 
   it("会话里打开文件一律进右侧画布，产物深链选中时不得 writeHash 清画布", () => {
-    const html = readFileSync(join(__dirname, "..", "ui", "public", "index.html"), "utf-8");
+    const html = readUiShellSourceSync();
     expect(html).toContain("rememberPreviewFile");
     expect(html).toContain("openedPreviewArtifacts");
     expect(html).toContain("forgetPreviewFile");
@@ -1514,7 +1515,7 @@ describe("AC6 窄屏 CSS", () => {
   });
 
   it("主控制器不得重复 import 同名绑定——重复会让整页脚本解析失败", () => {
-    const html = readFileSync(join(__dirname, "..", "ui", "public", "index.html"), "utf-8");
+    const html = readUiShellSourceSync();
     const start = html.indexOf("import {");
     const end = html.indexOf('} from "/app.js"');
     expect(start).toBeGreaterThan(-1);
@@ -1532,7 +1533,7 @@ describe("AC7 第 12 节文案", () => {
   it("index.html / app.js 新文案存在、旧文案不存在", () => {
     const htmlPath = join(__dirname, "..", "ui", "public", "index.html");
     const appPath = join(__dirname, "..", "ui", "public", "app.js");
-    const html = readFileSync(htmlPath, "utf-8");
+    const html = readUiShellSourceSync();
     const app = readFileSync(appPath, "utf-8");
     const combined = html + "\n" + app;
 
@@ -1966,7 +1967,7 @@ describe("AC5 WCAG 对比度 (R-06)", () => {
 // ---- AC6: 无障碍语义静态断言 (R-05) ----
 describe("AC6 无障碍语义 (R-05)", () => {
   it("主题选择器提供系统、暖纸、暖炭、石墨与高对比五种互斥选择", () => {
-    const html = readFileSync(join(__dirname, "..", "ui", "public", "index.html"), "utf-8");
+    const html = readUiShellSourceSync();
     const choices = [...html.matchAll(/data-theme-choice="([^"]+)"/g)].map((m) => m[1]);
     expect(choices).toEqual(["auto", "light", "dark", "graphite", "contrast"]);
     expect(html).toMatch(/id="theme-toggle"[^>]*aria-haspopup="menu"[^>]*aria-expanded="false"/);
@@ -1977,7 +1978,7 @@ describe("AC6 无障碍语义 (R-05)", () => {
   });
 
   it("日常对话和小修在计划开着时建议改用普通模式，跨领域长管线不打扰", () => {
-    const html = readFileSync(join(__dirname, "..", "ui", "public", "index.html"), "utf-8");
+    const html = readUiShellSourceSync();
     expect(html).toContain("id=\"plan-mode-hint\"");
     expect(html).toContain("改用普通模式");
     expect(html).toContain("suggestPlainModeInsteadOfPlan(");
@@ -1997,7 +1998,7 @@ describe("AC6 无障碍语义 (R-05)", () => {
   });
 
   it("设置面板不再单独解释计划门与需求澄清；提交仍默认带上", () => {
-    const html = readFileSync(join(__dirname, "..", "ui", "public", "index.html"), "utf-8");
+    const html = readUiShellSourceSync();
     expect(html).not.toContain("id=\"ask-user-fact\"");
     expect(html).not.toContain("id=\"plan-gate-fact\"");
     expect(html).not.toContain("id=\"ask-user-toggle\"");
@@ -2010,7 +2011,7 @@ describe("AC6 无障碍语义 (R-05)", () => {
   });
 
   it("交互式 Web 新对话默认先问，不自动放行", () => {
-    const html = readFileSync(join(__dirname, "..", "ui", "public", "index.html"), "utf-8");
+    const html = readUiShellSourceSync();
     expect(html).not.toMatch(/id="auto-approve-toggle"[^>]*checked/);
     expect(buildNewRunRequest({ task: "t" })).toMatchObject({ askUser: true });
     expect(buildNewRunRequest({ task: "t" })).not.toHaveProperty("autoApprove");
@@ -2134,7 +2135,7 @@ describe("AC6 无障碍语义 (R-05)", () => {
     expect(wantsDesignPipeline({ workDesignChip: true })).toBe(true);
     expect(wantsDesignPipeline({ designId: "web-prototype" })).toBe(true);
     expect(wantsDesignPipeline({ designTemplate: "landing-basic" })).toBe(true);
-    const html = readFileSync(join(__dirname, "..", "ui", "public", "index.html"), "utf-8");
+    const html = readUiShellSourceSync();
     expect(html).toContain("wantsDesignPipeline");
     expect(html).not.toMatch(/mode:\s*workspaceFace === ["']work["'] \? ["']design["']/);
     expect(buildNewRunRequest({ task: "修一处" })).toMatchObject({ workspace: "code" });
@@ -2187,7 +2188,7 @@ describe("AC6 无障碍语义 (R-05)", () => {
 
   it("30. 任务输入框有关联 label", () => {
     const htmlPath = join(__dirname, "..", "ui", "public", "index.html");
-    const html = readFileSync(htmlPath, "utf-8");
+    const html = readUiShellSourceSync();
 
     // 必须存在 for="task-input" 的 label
     expect(html).toContain('for="task-input"');
@@ -2196,7 +2197,7 @@ describe("AC6 无障碍语义 (R-05)", () => {
 
   it("31. 存在 aria-live 区域", () => {
     const htmlPath = join(__dirname, "..", "ui", "public", "index.html");
-    const html = readFileSync(htmlPath, "utf-8");
+    const html = readUiShellSourceSync();
 
     expect(html).toContain("aria-live");
     // 必须是 polite 或 assertive
@@ -2239,7 +2240,7 @@ describe("AC6 无障碍语义 (R-05)", () => {
     expect(appSrc).toMatch(/class="run-group-items" role="listbox"/);
     expect(appSrc).toMatch(/setAttribute\("role", "group"\)/);
     // 静态 HTML 不得预挂 role，否则加载态即违规
-    const html = readFileSync(join(__dirname, "..", "ui", "public", "index.html"), "utf-8");
+    const html = readUiShellSourceSync();
     expect(html).not.toMatch(/id="run-list"[^>]*role="listbox"/);
   });
 
@@ -2467,7 +2468,7 @@ describe("V-20 图标：单色排印符，不用 emoji", () => {
    */
   const EMOJI = /\p{Emoji_Presentation}|️/gu;
 
-  it.each(["app.js", "index.html", "styles.css"])("%s 不含 emoji 字形", (file) => {
+  it.each(["app.js", "index.html", "shell/main.js", "styles.css"])("%s 不含 emoji 字形", (file) => {
     const src = readFileSync(join(__dirname, "..", "ui", "public", file), "utf-8");
     const hits = [...src.matchAll(EMOJI)].map((m) => {
       const at = src.slice(Math.max(0, m.index - 30), m.index + 20).replace(/\s+/g, " ");
@@ -2565,7 +2566,7 @@ describe("V-20 hidden 必须真的隐藏", () => {
 describe("统一 composer：旧追加框不许回潮", () => {
   it("index.html / app.js / styles.css 里都不再出现 followup", () => {
     const dir = join(__dirname, "..", "ui", "public");
-    for (const f of ["index.html", "app.js", "styles.css"]) {
+    for (const f of ["index.html", "shell/main.js", "app.js", "styles.css"]) {
       expect(readFileSync(join(dir, f), "utf-8"), `${f} 残留旧追加框`).not.toContain("followup");
     }
   });
@@ -2779,7 +2780,7 @@ describe("AC2-11 长日志的单帧预算靠 content-visibility 守住", () => {
  * 所以按 B1 的办法抠源码逐值比对，而不是靠人记得改两处。
  */
 describe("直播条：arrived 必须取自累计计数，不是缓冲长度", () => {
-  const htmlSrc = readFileSync(join(__dirname, "..", "ui", "public", "index.html"), "utf-8");
+  const htmlSrc = readUiShellSourceSync();
 
   it("节拍器对累计计数计数——缓冲会被上限钉死，累计不会", () => {
     const m = htmlSrc.match(/const arrived = ([^;]+);/);
@@ -2905,7 +2906,7 @@ describe("foldLiveDelta：直播增量按序折叠", () => {
  * 点击处理器住在 index.html 这只壳里，只能抠源码——照 B1 那条口径。
  */
 describe("行内错误的关闭按钮：壳侧接线", () => {
-  const htmlSrc = readFileSync(join(__dirname, "..", "ui", "public", "index.html"), "utf-8");
+  const htmlSrc = readUiShellSourceSync();
 
   it("按钮在标记里常驻，带 aria-label「关闭提示」", () => {
     expect(htmlSrc).toContain('id="submit-error-close"');
@@ -2926,7 +2927,7 @@ describe("行内错误的关闭按钮：壳侧接线", () => {
  * 处理器住在 index.html 这只壳里，只能抠源码——照 B1 那条口径。
  */
 describe("附件清单可删除（壳侧接线）", () => {
-  const htmlSrc = readFileSync(join(__dirname, "..", "ui", "public", "index.html"), "utf-8");
+  const htmlSrc = readUiShellSourceSync();
 
   it("每项渲染删除按钮（Phosphor 图标 + 中文 aria-label）", () => {
     expect(htmlSrc).toContain("data-upload-remove");
@@ -2965,7 +2966,7 @@ describe("附件清单可删除（壳侧接线）", () => {
  * 处理器住在 index.html 这只壳里，只能抠源码——照 B1 那条口径。
  */
 describe("发送快捷键：Enter 发送（壳侧接线）", () => {
-  const htmlSrc = readFileSync(join(__dirname, "..", "ui", "public", "index.html"), "utf-8");
+  const htmlSrc = readUiShellSourceSync();
   const appSrc = readFileSync(join(__dirname, "..", "ui", "public", "app.js"), "utf-8");
   const paletteSrc = readFileSync(join(__dirname, "..", "ui", "public", "features", "command-palette.js"), "utf-8");
 
@@ -3193,7 +3194,7 @@ describe("MODEL-01a 端点降级", () => {
 
 describe("改范围 chrome 不进默认 composer", () => {
   it("submit-form / quickbar 不画 [改范围]；门禁 chip 仍在", () => {
-    const html = readFileSync(join(__dirname, "..", "ui", "public", "index.html"), "utf-8");
+    const html = readUiShellSourceSync();
     const formStart = html.indexOf('id="submit-form"');
     const formEnd = html.indexOf("</form>", formStart);
     expect(formStart).toBeGreaterThan(-1);
@@ -3316,7 +3317,7 @@ describe("点名引用（composer + derive）", () => {
 
 describe("项目多目录：侧栏可见性接线", () => {
   it("选中项目时按项目过滤，快照不把已选成员目录打回 primary", () => {
-    const html = readFileSync(join(__dirname, "..", "ui", "public", "index.html"), "utf-8");
+    const html = readUiShellSourceSync();
     expect(html).toContain("filterRunsByWorkspaceFace(runs, workspaceFace)");
     expect(html).toContain("composerListMembership(project)");
     expect(html).toContain("filterRunsByComposerWorkdir(");
