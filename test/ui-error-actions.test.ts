@@ -18,7 +18,7 @@
  *           copy 走 buildErrorCopyText）
  */
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { readUiShellSourceSync } from "./ui-shell-source.js";
+import { readUiShellSourceSync, readUiStylesSync } from "./ui-shell-source.js";
 import {
   isRateLimitError,
   deriveErrorActions,
@@ -250,7 +250,7 @@ describe("T21 宿主接线", () => {
 // ---------------------------------------------------------------
 
 describe("T21 样式", () => {
-  const css = readFileSync(join(here, "..", "ui", "public", "styles.css"), "utf8");
+  const css = readUiStylesSync();
 
   it("动作行只用语义令牌，零裸色值；提法走 --status-warn（是建议不是错误，别涂红）", () => {
     const block = css.slice(css.indexOf(".outcome-actions {"), css.indexOf("features/attention-bar"));

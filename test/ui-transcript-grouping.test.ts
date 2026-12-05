@@ -19,7 +19,7 @@
  *   不证明首屏矮了多少。真实视口取证仍是 P0 遗留的截图缺口。
  */
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { readUiShellSourceSync } from "./ui-shell-source.js";
+import { readUiShellSourceSync, readUiStylesSync } from "./ui-shell-source.js";
 import {
   GROUPING_MIN,
   GROUPING_COPY,
@@ -466,7 +466,7 @@ describe("T18 与 reading-mode 共处", () => {
 
 describe("T18 宿主接线与样式", () => {
   const indexHtml = readUiShellSourceSync();
-  const css = readFileSync(join(here, "..", "ui", "public", "styles.css"), "utf8");
+  const css = readUiStylesSync();
   const src = readFileSync(join(here, "..", "ui", "public", "features", "transcript-grouping.js"), "utf8");
 
   it("宿主动态 import 本模块并在每次渲染后调 update", () => {

@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import { normalizeWorkspaceFace as normalizeClient } from "../ui/public/app.js";
 import { normalizeWorkspaceFace as normalizeServer, WORKSPACE_FACES } from "../ui/history.js";
 
-import { readUiShellSourceSync } from "./ui-shell-source.js";
+import { readUiShellSourceSync, readUiStylesSync } from "./ui-shell-source.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const read = (...p: string[]) => readFileSync(join(__dirname, "..", ...p), "utf-8");
@@ -135,6 +135,6 @@ describe("T16 验收：ui/ 里的 office 只剩迁移兼容分支", () => {
     expect(indexHtml).toContain('id="workspace-face-work"');
     expect(indexHtml).not.toContain('data-workspace-face="office"');
     // CSS 的两脸差异一直只认 body[data-face="work"]，改名后与 JS 侧终于同名
-    expect(read("ui", "public", "styles.css")).toContain('body[data-face="work"]');
+    expect(readUiStylesSync()).toContain('body[data-face="work"]');
   });
 });

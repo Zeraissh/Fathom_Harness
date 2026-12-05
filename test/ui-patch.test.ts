@@ -12,7 +12,7 @@
  * ARIA 结构，两者都不涉及"重渲染之后这些状态还在不在"。
  */
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { readUiShellSourceSync } from "./ui-shell-source.js";
+import { readUiShellSourceSync, readUiStylesSync } from "./ui-shell-source.js";
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -4455,7 +4455,7 @@ describe("空态给的是能点的例子", () => {
   });
 
   it("设计样例卡是迷你页缩略图，不是小图标 chip", () => {
-    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "ui", "public", "styles.css"), "utf-8");
+    const css = readUiStylesSync();
     expect(css).toMatch(/\.design-sample-card\s*\{[^}]*flex:\s*0 0 210px;/);
     expect(css).toMatch(/\.design-sample-card\s*\{[^}]*width:\s*210px;/);
     expect(css).toMatch(/\.design-sample-card\s*\{[^}]*min-width:\s*180px;/);
@@ -4646,7 +4646,7 @@ describe("空态给的是能点的例子", () => {
   });
 
   it("composer 是紧凑胶囊：对话与欢迎共用，起步卡只在欢迎", () => {
-    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "ui", "public", "styles.css"), "utf-8");
+    const css = readUiStylesSync();
     expect(css).toContain("#submit-form:focus-within");
     expect(css).toMatch(/\.composer-input-row textarea \{\s*flex: 1 1 auto;\s*min-width: 0;\s*min-height: 36px;/);
     expect(css).toContain(".composer-quickbar > .auto-approve-label");
@@ -4659,7 +4659,7 @@ describe("空态给的是能点的例子", () => {
   it("运行设置是一行一项的短菜单，长说明进 title", () => {
     const root = join(dirname(fileURLToPath(import.meta.url)), "..", "ui", "public");
     const html = readUiShellSourceSync();
-    const css = readFileSync(join(root, "styles.css"), "utf-8");
+    const css = readUiStylesSync();
     const start = html.indexOf('id="run-knobs"');
     const end = html.indexOf('id="starter-gallery"');
     expect(start).toBeGreaterThan(-1);
@@ -4750,7 +4750,7 @@ describe("办公/编码脸与侧栏密度", () => {
 
   it("侧栏骨架：列表前没有第三颗满宽标签钮；会话 meta 默认不占行", () => {
     const html = readUiShellSourceSync();
-    const css = readFileSync(join(UI_DIR, "styles.css"), "utf-8");
+    const css = readUiStylesSync();
     const searchEnd = html.indexOf('id="run-list"');
     const chrome = html.slice(html.indexOf('id="sidebar"'), searchEnd);
     expect(chrome).toContain('id="workspace-face"');

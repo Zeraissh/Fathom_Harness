@@ -10,7 +10,7 @@
  *   · 记忆一份，且能从两个旧键迁移
  */
 import { describe, it, expect } from "vitest";
-import { readUiShellSourceSync } from "./ui-shell-source.js";
+import { readUiShellSourceSync, readUiStylesSync } from "./ui-shell-source.js";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -489,7 +489,7 @@ describe("宿主接线锁（index.html）：内容驱动的把手/角标/遮罩"
 });
 
 describe("样式锁（styles.css）：与 split 无关、任务 2 不动的那几条", () => {
-  const css = readFileSync(join(__dirname, "..", "ui", "public", "styles.css"), "utf-8");
+  const css = readUiStylesSync();
 
   it("放大态用宿主给的左伸量盖满主区（inset 左值不再恒 0）", () => {
     expect(css).toMatch(/\.preview-dock--expanded\s*\{[^}]*var\(--rail-expand-inset/);
@@ -606,7 +606,7 @@ describe("召出钮与 paintRightRail 的接线（计划 4 · T3）", () => {
   it("★ 两个并排宽变量被拆干净（写方 + 声明，两个文件都要扫）", () => {
     // 修复轮 1 · F6：原锁只扫 index.html——审查者 M10 实锤把 styles.css :root 里的
     // 两行死声明加回去，全套测试仍然绿。现在两个文件都要扫。
-    const stylesCss = readFileSync(join(__dirname, "..", "ui", "public", "styles.css"), "utf-8");
+    const stylesCss = readUiStylesSync();
     for (const v of ["--rail-tree-w", "--rail-preview-w"]) {
       expect(html).not.toMatch(new RegExp(v));
       expect(stylesCss).not.toMatch(new RegExp(v));
@@ -742,7 +742,7 @@ describe("计划 4 · T4：同键开/关 + showRailSurface 改名 + 写者锁", 
  * surface ?? panel，旧键迁移仍在）与 3-G（CSS 摘 [data-panel] 半）各守一头。
  */
 describe("过渡垫摘除（计划 4 · T3）：策略层不再发旧名、CSS 不再认旧属性", () => {
-  const css = readFileSync(join(__dirname, "..", "ui", "public", "styles.css"), "utf-8");
+  const css = readUiStylesSync();
 
   it("★ 3-B：normalizeRailPref 的返回值不再带旧名 panel", () => {
     const out = normalizeRailPref({ surface: "preview" });

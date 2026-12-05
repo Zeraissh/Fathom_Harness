@@ -1,0 +1,869 @@
+/* ===== 对话主干（委托方："还是希望做成对话框的形式"）===== */
+/**
+ * 对话 + 右栏并排。右栏 `hidden` 时 grid 只剩一列，对话自然铺满。
+ *
+ * 宽度：委托方指出原来的 78ch 太窄——那是纯文章排版的经验值，可这里的内容
+ * 一半是工具行、命令、路径与代码，挤在 78ch 里会大量折行，反而更难读。
+ * 度量改成 --measure: 40em（全角字宽，见 :root；**本处**原先的 ch 上限已删——
+ * 别处的 ch 上限是别的区域的事，没动），
+ * 并给右栏预留 clamp 宽度：子 agent 面板出现时对话收窄但不塌。
+ */
+.detail-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-lg);
+  align-items: start;
+}
+.conversation {
+  /* 整块居中 + 全角字度量。此前上限用 ch（拉丁"0"的宽度）：对中文太宽，
+     实测 57 字/行，而且靠左——宽屏右边空一大片。
+     居中放在**容器**上而不是子元素上，所以工具行与正文共享同一条左沿——
+     这正是旧注释担心的"漂到栏中间"，那个问题是逐子元素居中造成的。 */
+  max-width: min(var(--measure), 100%);
+  margin: 0 auto var(--space-lg);
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 18px;
+}
+
+/* 右栏：子任务 / 将来的子 agent 面板。可折叠成一条竖柄，不占版面 */
+.detail-rail {
+  width: clamp(240px, 26vw, 340px);
+  border-left: 1px solid var(--border);
+  padding-left: var(--space-md);
+  position: sticky;
+  top: 0;
+  max-height: calc(100vh - 220px);
+  overflow-y: auto;
+}
+.detail-rail--collapsed { width: auto; overflow: visible; }
+.detail-rail--collapsed .rail-body { display: none; }
+.rail-toggle {
+  background: none;
+  border: none;
+  color: var(--text-2);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--font-md);
+  padding: var(--space-xs) 0;
+  white-space: nowrap;
+}
+.rail-toggle:hover { color: var(--text-1); }
+
+/* Progress 卡（Cursor 风格勾选清单） */
+.progress-card {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  padding: 0;
+  margin-bottom: var(--space-md);
+}
+.progress-card-summary {
+  list-style: none;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--text-1);
+  padding: 10px 12px;
+  user-select: none;
+}
+.progress-card-summary::-webkit-details-marker { display: none; }
+.progress-card-summary::after {
+  content: "▾";
+  float: right;
+  color: var(--text-2);
+  font-weight: 400;
+}
+.progress-card:not([open]) .progress-card-summary::after { content: "▸"; }
+
+/* G2 · 视觉优先（走查纲领）：摘要行的 done/total 与细进度条（逐条清单仍在下面） */
+.progress-count {
+  margin-left: 8px;
+  color: var(--text-2);
+  font-weight: 500;
+  font-size: var(--font-sm);
+}
+.progress-bar {
+  display: inline-flex;
+  vertical-align: middle;
+  width: 84px;
+  height: 6px;
+  margin-left: 8px;
+  border-radius: 999px;
+  background: var(--border-2);
+  overflow: hidden;
+}
+.progress-bar-fill {
+  --fill: 0%; /* 定义在这：行内 style 覆盖它（CSS 变量 lint 要求引用必有定义） */
+  width: var(--fill, 0%);
+  background: var(--accent);
+  border-radius: 999px;
+  transition: width 0.2s ease;
+}
+.progress-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.progress-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 4px 4px;
+  color: var(--text-2);
+  font-size: var(--font-md);
+  line-height: 1.35;
+}
+.progress-mark {
+  flex: 0 0 auto;
+  width: 1.1em;
+  height: 1.1em;
+  margin-top: 0.1em;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75em;
+  border: 1.5px solid var(--text-2);
+  color: transparent;
+}
+.progress-item--done .progress-mark,
+.progress-item--running .progress-mark {
+  border-color: var(--status-info);
+  background: var(--status-info);
+  color: var(--on-accent);
+  font-weight: 700;
+}
+.progress-item--failed .progress-mark {
+  border-color: var(--status-bad);
+  background: var(--status-bad);
+  color: var(--on-accent);
+}
+.progress-item--done .progress-title {
+  text-decoration: line-through;
+  color: var(--text-2);
+}
+.progress-item--running .progress-title { color: var(--text-1); }
+.progress-item--running .progress-mark {
+  animation: agent-pulse 1.2s ease-in-out infinite;
+}
+.progress-item--skipped .progress-title {
+  text-decoration: line-through;
+  opacity: 0.55;
+}
+.progress-plan {
+  border-top: 1px solid var(--border);
+  margin-top: 4px;
+  padding-top: 8px;
+}
+.progress-plan-meta {
+  color: var(--text-2);
+  font-size: var(--font-sm, 12px);
+  margin: 0 12px 6px;
+}
+
+/* 收尾条：只说"这次是怎么结束的"，其余都在对话里 */
+.outcome-note { color: var(--text-2); font-size: var(--font-md); margin-left: var(--space-sm); }
+.outcome-hint { color: var(--text-2); font-size: var(--font-md); margin-top: var(--space-xs); }
+
+/* 窄屏：右栏落到对话下方，不再并排 */
+@media (max-width: 900px) {
+  .detail-layout { grid-template-columns: minmax(0, 1fr); }
+  .detail-rail {
+    width: auto;
+    border-left: none;
+    border-top: 1px solid var(--border);
+    padding-left: 0;
+    padding-top: var(--space-md);
+    position: static;
+    max-height: none;
+  }
+}
+
+/* 工具调用：一行摘要，展开才看细节。它是旁支，不该和正文抢视觉权重 */
+.chat-tool {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg2);
+  font-size: var(--font-md);
+}
+.chat-tool > summary {
+  cursor: pointer;
+  padding: var(--space-xs) var(--space-sm);
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-sm);
+  list-style: none;
+}
+.chat-tool > summary::-webkit-details-marker { display: none; }
+/**
+ * 摘要行的收缩规则。两个真实症状都出在这里：
+ *   · 长命令把行撑出视口（390px 下实测 .aside-peek 右边越界）；
+ *   · 右侧的「经放行」被挤成两行「经放 / 行」——委托方截图里就是这样。
+ * 判据：**可省略的让它省略，不可省略的不许换行**。摘要文字可截断（展开看全的），
+ * 而状态标记与耗时是这一行的结论，宁可挤也不能断。
+ */
+.chat-tool > summary .aside-peek {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 放行徽章与状态标记：不可省略、不许换行 */
+.chat-tool-gate,
+.chat-tool > summary > .aside-mark { flex: 0 0 auto; white-space: nowrap; }
+/* 工具名可省略（走查 UX-C2/O3）：MCP 全名 `server__tool` 可达 67 字符，撑出去
+   会钻出工具卡。title 由渲染层补全文。 */
+.chat-tool > summary > code {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-tool--err { border-color: var(--red); }
+.chat-tool--live { border-style: dashed; }
+.chat-tool .chat-body {
+  margin: 0;
+  padding: var(--space-sm);
+  border-top: 1px solid var(--border);
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: var(--font-mono);
+  font-size: var(--font-sm);
+}
+/* 曾被人工放行过：事后回看必须看得出这一步被拦过，否则读起来像凭空执行 */
+.chat-tool-gate { color: var(--yellow); font-size: var(--font-sm); }
+/* 只读免问留痕（走查 UX-A6）：比「经放行」更安静的一档——它放行的本来就是
+   无写能力的读，逐条 notice 会成噪声，用 chip 挂回被放行的工具行。 */
+.chat-tool-auto { flex: 0 0 auto; color: var(--text-3); font-size: var(--font-xs); white-space: nowrap; }
+
+.chat-gate {
+  color: var(--yellow);
+  font-size: var(--font-md);
+  border-left: 3px solid var(--yellow);
+  padding-left: var(--space-sm);
+}
+
+/* 续跑 fort 后上一轮不在本 run 事件流里：用收尾摘要顶住空窗 */
+.chat-recap {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: var(--space-sm) var(--space-md);
+  background: var(--bg2);
+  color: var(--fg2);
+  font-size: var(--font-sm);
+}
+.chat-recap-head { font-weight: 600; color: var(--text-2); margin-bottom: 0.2em; }
+.chat-recap-body { margin: 0; }
+
+/* 对话内联产物卡：对标 Cowork，一行路径 + 类型 + 右侧主操作 */
+.chat-artifacts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 10px 0 4px;
+  align-self: stretch;
+  max-width: min(640px, 100%);
+}
+.chat-artifacts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.chat-artifacts-rest {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.chat-artifacts-rest > summary {
+  cursor: pointer;
+  color: var(--text-2);
+  font-size: var(--font-xs);
+  font-weight: 600;
+  padding: 4px 2px;
+}
+.chat-artifact {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-1);
+}
+.chat-artifact-icon {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-2);
+  background: var(--surface-2);
+  font-size: 18px;
+}
+.chat-artifact-thumb {
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+.chat-artifact-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.chat-artifact-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.chat-artifact-name {
+  color: var(--text-1);
+  text-decoration: none;
+  font-size: var(--font-sm);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-artifact-name:hover { text-decoration: underline; }
+.chat-artifact-kind {
+  color: var(--text-3);
+  font-size: var(--font-xs);
+  line-height: 1.3;
+}
+.chat-artifact-cta {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: stretch;
+}
+.chat-artifact-primary {
+  display: inline-flex;
+  align-items: center;
+  font-size: var(--font-xs);
+  font-weight: 600;
+  line-height: 1;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-right: 0;
+  border-radius: 8px 0 0 8px;
+  background: var(--surface-2);
+  color: var(--text-1);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  font-family: inherit;
+}
+.chat-artifact-primary:hover { background: var(--surface-0); }
+.chat-artifact-more {
+  position: relative;
+}
+.chat-artifact-more > summary {
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 100%;
+  min-height: 28px;
+  border: 1px solid var(--border);
+  border-radius: 0 8px 8px 0;
+  background: var(--surface-2);
+  color: var(--text-2);
+  cursor: pointer;
+}
+.chat-artifact-more > summary::-webkit-details-marker { display: none; }
+.chat-artifact-more > summary:hover { background: var(--surface-0); }
+.chat-artifact-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 6;
+  min-width: 148px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-0);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--text-1) 12%, transparent);
+}
+.chat-artifact-menu a,
+.chat-artifact-menu button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-1);
+  font: inherit;
+  font-size: var(--font-xs);
+  text-decoration: none;
+  cursor: pointer;
+}
+.chat-artifact-menu a:hover,
+.chat-artifact-menu button:hover { background: var(--surface-2); }
+
+/* 裁决卡：一段的收尾，就地长在对话里 */
+.chat-verdict {
+  border: 1px solid var(--border);
+  border-left-width: 3px;
+  border-radius: var(--radius-sm);
+  padding: var(--space-sm) var(--space-md);
+  background: var(--bg2);
+}
+.chat-verdict--ok { border-left-color: var(--green); }
+.chat-verdict--warn { border-left-color: var(--yellow); }
+.chat-verdict--bad { border-left-color: var(--red); }
+/* 编排裁决卡的归属（id · 标题）：子任务标题可以很长，撑破卡片就是另一场
+   事故（.aside-peek 在 390px 越界的同款教训）。三条一起才成立：
+     ① 结论词（「核查未通过」）钉死不折行——一屏里最该一眼看清的就是它；
+     ② 归属行做唯一可缩项，但**留 5em 下限**：宽度不够时把它整个挪到下一行，
+        而不是压成「s」这种比不显示还糟的残字；
+     ③ 整行允许换行，换行比横向溢出好（窄档 390 的实测要求）。 */
+.chat-verdict-head {
+  flex-wrap: wrap;
+}
+.chat-verdict-head > * {
+  flex: none;
+  white-space: nowrap;
+}
+.chat-verdict-subtask {
+  flex: 0 1 auto;
+  min-width: 5em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-verdict-head {
+  font-weight: 600;
+  display: flex;
+  gap: var(--space-sm);
+  align-items: baseline;
+}
+.chat-verdict-summary { margin: var(--space-xs) 0 0; }
+.chat-verdict-list { margin: var(--space-xs) 0 0; padding-left: var(--space-lg); }
+.chat-verdict-list--bad { color: var(--red); }
+.chat-verdict-list--warn { color: var(--yellow); }
+.chat-verdict-list--note { color: var(--magenta); }
+
+/* 阻塞卡：具体条件必须在对话面，不能只写在状态条 / 思考过程里 */
+.chat-blocked {
+  border: 1px solid var(--border);
+  border-left-width: 3px;
+  border-left-color: var(--yellow);
+  border-radius: var(--radius-sm);
+  padding: var(--space-sm) var(--space-md);
+  background: var(--yellow-bg);
+  color: var(--text-1);
+}
+.chat-blocked-head {
+  font-weight: 600;
+  color: var(--status-warn);
+}
+.chat-blocked-summary {
+  margin: var(--space-xs) 0 0;
+  font-size: var(--font-sm);
+  color: var(--text-2);
+}
+.chat-blocked-list {
+  margin: var(--space-xs) 0 0;
+  padding-left: var(--space-lg);
+  color: var(--text-1);
+}
+.chat-blocked-list li + li { margin-top: 0.2em; }
+
+/* ===== 运行详情抽屉：仪表盘退居二线，默认收起 ===== */
+.detail-drawer {
+  margin-top: var(--space-lg);
+  border-top: 1px solid var(--border);
+  padding-top: var(--space-sm);
+}
+.drawer-summary {
+  cursor: pointer;
+  color: var(--text-2);
+  font-size: var(--font-md);
+  padding: var(--space-xs) 0;
+}
+.drawer-summary:hover { color: var(--text-1); }
+
+/**
+ * 未读星：跑完了但还没看过。
+ *
+ * 它接替了详情页那条横贯整屏的「■ 已完成」——同一件事，从"占一整行"
+ * 变成"占一个字符"，而且挪到了真正需要它的地方（你同时开着几个运行时，
+ * 需要的是扫一眼列表，不是切进去看一行废话）。
+ */
+.run-item-unread {
+  color: var(--accent);
+  font-size: var(--font-md);
+  line-height: 1;
+}
+/* 整项轻微提亮，扫视时不必逐个找那颗星 */
+.run-item--unread .run-item-task { font-weight: 600; }
+
+/* 流式条目：正在长出来的那一段。
+ * 委托方（2026-11）：去掉虚线左边框——直播态的可区分性由打字机光标
+ * （.chat-live-text::after）承担，不再叠加第二条视觉记号。 */
+.chat-msg--live .chat-body,
+.chat-thinking--live .chat-body {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.chat-thinking--live > summary {
+  display: flex;
+  align-items: baseline;
+  gap: 0.55em;
+  min-width: 0;
+  color: var(--text-2);
+}
+.chat-thinking-live-tail {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 400;
+  color: var(--text-3);
+}
+
+.chat-thinking-now {
+  display: flex;
+  align-items: baseline;
+  gap: 0;
+  margin: 6px 0 10px;
+  font-size: var(--font-md);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  user-select: none;
+}
+.thinking-shimmer {
+  background-image: linear-gradient(
+    90deg,
+    var(--text-3) 0%,
+    var(--text-3) 28%,
+    var(--text-1) 50%,
+    var(--text-3) 72%,
+    var(--text-3) 100%
+  );
+  background-size: 220% 100%;
+  background-repeat: no-repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  transform: translateZ(0);
+  animation: thinking-shimmer 2.8s ease-in-out infinite alternate;
+}
+.thinking-shimmer-dots { letter-spacing: 0.08em; }
+@keyframes thinking-shimmer {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 100% 50%; }
+}
+@keyframes agent-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.82); }
+}
+@keyframes agent-breathe {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 0%, transparent); }
+  50% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+}
+/* 光标：让"它还在写"这件事不必靠猜。
+   直播正文如今是 Markdown 块级元素（p/pre/ul…），caret 挂在最后一个块的
+   末尾才跟着文字走；挂容器 ::after 会自己另起一行，像光标掉了出来 */
+.chat-live-text > :last-child::after {
+  content: "▌";
+  color: var(--accent);
+  animation: chat-caret 1s steps(2) infinite;
+}
+@keyframes chat-caret { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .chat-live-text > :last-child::after { animation: none; }
+  .thinking-shimmer {
+    animation: none;
+    color: var(--text-2);
+    background: none;
+  }
+  .chat-agent--running,
+  .chat-agent--running .chat-agent-mark,
+  .plan-node--running,
+  .plan-node--running .plan-node-mark,
+  .progress-item--running .progress-mark,
+  .run-item--running .run-item-state-label::before {
+    animation: none;
+  }
+}
+
+/* ===== 产物清单（委托方："生成的文件能不能点击直接打开"）===== */
+.artifacts { margin-bottom: var(--space-lg); }
+.rail-section {
+  margin: 0 0 0.75rem;
+  border: 0;
+}
+.rail-section-title {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  cursor: pointer;
+  list-style: none;
+  color: var(--text-2);
+  font-size: var(--font-sm);
+  font-weight: 600;
+  padding: 0.15em 0;
+}
+.rail-section-title::-webkit-details-marker { display: none; }
+.rail-section-title .ph { font-size: 0.95em; }
+.rail-section-title .aside-peek { margin-left: auto; font-weight: 400; }
+/* 分区标题也有折叠提示（走查 UX-B4/E15）：与 progress-card / composer-scope 同款。
+   summary 是 flex，peek 已 margin-left:auto 顶右，三角跟在它后面收尾。 */
+.rail-section-title::after {
+  content: "▾";
+  flex: 0 0 auto;
+  color: var(--text-3);
+  font-weight: 400;
+  font-size: var(--font-xs);
+}
+.rail-section:not([open]) .rail-section-title::after { content: "▸"; }
+.artifact {
+  padding: 0.45em 0 0.45em 1.15em;
+  border-bottom: 1px solid var(--border);
+}
+.artifact:last-child { border-bottom: none; }
+.artifact--image {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6em;
+}
+.artifact-thumb-link {
+  flex: 0 0 auto;
+  display: block;
+}
+.artifact-thumb {
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+.artifact-body { min-width: 0; flex: 1; }
+.artifact-name {
+  display: block;
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: var(--font-md);
+  /* 长路径截断而不是撑破右栏——完整值在 title 里 */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.artifact-actions {
+  display: flex;
+  gap: var(--space-md);
+  margin-top: var(--space-xs);
+}
+.artifact-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--font-sm);
+  cursor: pointer;
+  text-decoration: underline;
+}
+.artifact-btn:hover { color: var(--text-1); }
+
+/* ===== 装配状态条：条上是真实装配，点开才是设计思想 ===== */
+.assembly-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-xs);
+  margin-top: var(--space-xs);
+  font-size: var(--font-md);
+}
+.assembly-chip {
+  background: none;
+  border: none;
+  padding: 0 2px;
+  font: inherit;
+  color: var(--text-2);
+  cursor: pointer;
+  border-bottom: 1px dotted var(--border-2);
+}
+.assembly-chip:hover { color: var(--text-1); }
+.assembly-chip[aria-expanded="true"] {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+.assembly-sep { color: var(--text-3); }
+/* 说明块：只在点开时出现，占位不常驻 */
+.assembly-why {
+  margin-top: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  border-left: 2px solid var(--accent);
+  background: var(--bg2);
+  font-size: var(--font-md);
+  color: var(--text-2);
+  max-width: 78ch;
+}
+
+/* ===== 跳转箭头：在滚动容器之外，所以自己不会被滚走 ===== */
+.scroll-nav {
+  position: absolute;
+  right: var(--space-lg);
+  /* 停在待办坞与提交栏之上，别压住正在等人点的审批卡 */
+  bottom: 180px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  z-index: 4;
+  pointer-events: none;
+}
+.scroll-nav-btn {
+  pointer-events: auto;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid var(--border-2);
+  background: var(--bg2);
+  color: var(--text-1);
+  font-size: var(--font-lg);
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
+}
+.scroll-nav-btn:hover { background: var(--bg3); }
+/* main 是定位上下文——箭头相对它定位，而不是相对整页 */
+.main { position: relative; }
+
+/**
+ * 平滑滚动**只在这里定义**，JS 那侧不写 `behavior:"smooth"`。
+ * 理由是让"要不要动画"只有一个开关——散在两处的话，
+ * `prefers-reduced-motion` 只管得住 CSS 那处，JS 那处会照样动。
+ */
+.content-area { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) {
+  .content-area { scroll-behavior: auto; }
+}
+
+/* ===== 代码块：像代码，而不是像段落（委托方："用 VS 那种代码主题"）===== */
+.md .md-code {
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: var(--space-md);
+  margin: 0 0 var(--space-md);
+  overflow-x: auto;               /* 长行自己横滚，不撑破对话宽度 */
+  font-family: var(--font-mono);
+  font-size: var(--font-md);
+  line-height: 1.55;              /* 比正文紧一点：代码靠行对齐读 */
+  position: relative;
+  tab-size: 2;
+}
+.md .md-code code {
+  font-family: inherit;
+  white-space: pre;               /* 代码不折行——折行会改变缩进的含义 */
+}
+.hl-comment { color: var(--hl-comment); font-style: italic; }
+.hl-str { color: var(--hl-str); }
+.hl-kw { color: var(--hl-kw); }
+.hl-num { color: var(--hl-num); }
+
+/* 「本对话允许相同参数」：比「允许本次」低一档视觉权重——
+   它是省事的那条路，不该看起来比逐次确认更像主操作 */
+.btn--allow-always {
+  color: var(--text-2);
+  border-color: var(--border-2);
+  font-size: var(--font-md);
+}
+.btn--allow-always:hover { color: var(--status-ok); border-color: var(--status-ok); }
+
+/* ===== 空态示例：第一次打开时，最难的是不知道它能干什么 ===== */
+.example-tasks {
+  list-style: none;
+  margin: var(--space-lg) auto 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  max-width: 62ch;
+  text-align: left;
+}
+.example-task {
+  width: 100%;
+  display: block;
+  text-align: left;
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: var(--space-sm) var(--space-md);
+  cursor: pointer;
+  font: inherit;
+  color: var(--text-1);
+}
+.example-task:hover { border-color: var(--accent); }
+.example-label { display: block; font-weight: 600; font-size: var(--font-md); }
+.example-text {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-3);
+  font-size: var(--font-md);
+}
+
+/* R6 在零构建样式表里位于本段之前；这里把欢迎卡的最终布局钉在文件末尾，
+   防止旧版纵向示例规则按源码顺序把三列工作台退回列表。 */
+.empty-state .example-tasks {
+  width: 100%;
+  max-width: 860px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-md);
+  margin: var(--space-lg) auto 0;
+}
+.empty-state .example-task {
+  min-height: 126px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+  padding: 14px;
+  border-radius: calc(var(--radius) + 2px);
+  background: var(--surface-1);
+}
+.empty-state .example-task > .ph:first-child {
+  margin-top: 2px;
+  color: var(--accent);
+  font-size: var(--font-xl);
+}
+.empty-state .example-copy { min-width: 0; }
+.empty-state .example-label { font-size: var(--font-lg); }
+.empty-state .example-text {
+  display: -webkit-box;
+  margin-top: 6px;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-height: 1.55;
+}
+.empty-state .example-arrow { color: var(--text-3); }
+.empty-state .example-task:hover .example-arrow { color: var(--accent); }
+
+@media (max-width: 1100px) {
+  .empty-state .example-tasks { grid-template-columns: 1fr; max-width: 640px; }
+  .empty-state .example-task { min-height: 0; }
+}

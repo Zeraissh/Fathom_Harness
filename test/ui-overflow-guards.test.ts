@@ -11,11 +11,9 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, it, expect } from "vitest";
+import { readUiStylesSync } from "./ui-shell-source.js";
 
-const css = readFileSync(
-  join(dirname(fileURLToPath(import.meta.url)), "..", "ui", "public", "styles.css"),
-  "utf-8",
-);
+const css = readUiStylesSync();
 
 describe("溢出守卫（UX-C2）", () => {
   it("O2 消耗图表：日期标签不再在列内硬切（溢出列宽由步长兜间距）", () => {

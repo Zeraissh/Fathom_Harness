@@ -24,6 +24,7 @@
  *           那些只有真机截图能证（见台账里"视觉截图未做"的记账）。
  */
 import { describe, it, expect, beforeEach } from "vitest";
+import { readUiStylesSync } from "./ui-shell-source.js";
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -31,7 +32,7 @@ import { initCommandPalette } from "../ui/public/features/command-palette.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const CSS_PATH = join(__dirname, "..", "ui", "public", "styles.css");
-const css = readFileSync(CSS_PATH, "utf-8");
+const css = readUiStylesSync();
 
 // ---------------------------------------------------------------
 // CSS 解析（与 test/ui-app.test.ts 的 AC5 门禁同一套手法）

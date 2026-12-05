@@ -1,0 +1,373 @@
+/* Harness Web UI — 样式表 (P2 令牌统一 + R-06 对比度修正) */
+
+/* ===================================================================
+   v2 R5：视觉语言（V-20）
+
+   三层令牌，逐层收窄：
+     Layer 1  --p-*      原始色板。**只允许出现在主题块里**，组件一律不得直接用。
+     Layer 2  语义层      --surface-* / --text-* / --status-* / --identity-* …
+     Layer 3  兼容别名    v1 时期的 --bg / --fg / --green …，指向语义层。
+
+   为什么留 Layer 3：全站有 237 处引用旧名，一次性改名的收益是命名整齐，
+   代价是一个巨大且难以复核的 diff。别名层让主题切换与语义分层立刻成立，
+   改名可以随后逐处收敛——这是刻意的取舍，不是遗漏。
+
+   主题：暖纸为默认浅色，暖炭为默认暗色；石墨与高对比是显式可选变体。
+   暗色块出现两次（媒体查询 + 手动覆盖），零构建下无法复用；
+   两块必须逐字段一致，有常驻测试盯着漂移。
+   =================================================================== */
+
+:root {
+  /* ---------- Layer 1：原始色板（浅色 · 温暖纸面）---------- */
+  --p-surface-0: #FAF9F5;
+  --p-surface-1: #F0EEE6;
+  --p-surface-2: #E5E2D8;
+  --p-line: #DDD9CE;
+  --p-line-strong: #C9C4B4;
+  --p-text-1: #14130F;
+  --p-text-2: #4A463D;
+  /* AC2-18 复验实算：旧值 #6E6959 压在 --surface-2 上只有 4.23:1（低于 4.5），
+     而 .approvals-done 的摘要行与列表项正落在那层底上，还叠了 opacity:0.6。
+     压深到 #665F4F 后三层底分别是 6.01 / 5.45 / 4.89:1。
+     这个 4.23 恰好就是 :31 注释里拿来否决 #C15F3C 的同一个数字——
+     当时否掉了一个，另一个从 v1 起就在表里没人查。 */
+  --p-text-3: #665F4F;
+  /* 陶土。注意不是 #C15F3C——那个白字上去只有 4.23:1、纸面上 4.01:1，两头都不达标 */
+  --p-accent: #B0522F;
+  --p-accent-hover: #8F4126;
+  --p-on-accent: #FFFFFF;
+  --p-ok: #2F6F43;
+  --p-ok-surface: #E7F0E8;
+  --p-warn: #8A5A11;
+  --p-warn-surface: #F6EEDC;
+  --p-warn-surface-alt: #EFE4CB;
+  --p-bad: #A33228;
+  --p-bad-surface: #F7E7E4;
+  --p-info: #3A5C8C;
+  --p-info-surface: #E8EEF6;
+  /* verifier 身份色。CLI 用洋红，纸面上 #c471f0 刺眼，换成同族深梅 */
+  --p-verifier: #6B4E9E;
+  --p-verifier-surface: #F0EAF7;
+  /* 不可逆自成语域，与 warn 视觉可区分——否则用户对压缩警告脱敏 */
+  --p-irreversible: #8A3D1F;
+  --p-irreversible-surface: #F4E6DC;
+  --p-focus: #8F4126;
+  /* 代码高亮（浅色）。取自 VS Code Light+ 的同族色，压深到本表的对比度要求 */
+  --p-code-bg: #F3F1EA;
+  --p-hl-comment: #4A7B4A;
+  --p-hl-str: #9B3F26;
+  --p-hl-kw: #7A2FA0;
+  --p-hl-num: #1E6B7B;
+
+  /* ---------- Layer 2：语义层 ---------- */
+  --surface-0: var(--p-surface-0);
+  --surface-1: var(--p-surface-1);
+  --surface-2: var(--p-surface-2);
+  /* 覆盖层（命令面板 / 弹窗 / 抽屉）的不透明底。指向 Layer 1 的同一块原始色板，
+     所以它随主题走，四主题各自成立——这正是它存在的理由：覆盖层挂在
+     document.body 上、离页面很远，写死颜色时最容易在暗色主题下穿帮。
+     取值与 --surface-0 一致（本次只做语义化，不改观感）；将来要给覆盖层
+     单独抬一档明度，改这一处即可，不必再去逐个翻高 z-index 的选择器。 */
+  --surface-elevated: var(--p-surface-0);
+  --border-1: var(--p-line);
+  --border-2: var(--p-line-strong);
+  --text-1: var(--p-text-1);
+  --text-2: var(--p-text-2);
+  --text-3: var(--p-text-3);
+  --accent: var(--p-accent);
+  --accent-hover: var(--p-accent-hover);
+  --on-accent: var(--p-on-accent);
+  --status-ok: var(--p-ok);
+  --status-ok-surface: var(--p-ok-surface);
+  --status-warn: var(--p-warn);
+  --status-warn-surface: var(--p-warn-surface);
+  --status-bad: var(--p-bad);
+  --status-bad-surface: var(--p-bad-surface);
+  --status-info: var(--p-info);
+  --status-info-surface: var(--p-info-surface);
+  --identity-verifier: var(--p-verifier);
+  --identity-verifier-surface: var(--p-verifier-surface);
+  --irreversible: var(--p-irreversible);
+  --irreversible-surface: var(--p-irreversible-surface);
+  --focus: var(--p-focus);
+  --code-bg: var(--p-code-bg);
+  --hl-comment: var(--p-hl-comment);
+  --hl-str: var(--p-hl-str);
+  --hl-kw: var(--p-hl-kw);
+  --hl-num: var(--p-hl-num);
+  --token-uncached: var(--p-info);
+  --token-cache-write: var(--p-verifier);
+  --token-cache-read: var(--p-ok);
+  --meter-track: var(--p-surface-2);
+  --meter-fill: var(--p-accent);
+  --meter-threshold: var(--p-warn);
+  /* 样例缩略图是迷你纸面/幻灯，不跟主题翻面——暗色 UI 上仍是一张浅色小页 */
+  --sample-paper: #FAF9F5;
+  --sample-paper-dim: #F0EEE6;
+  --sample-ink: #14130F;
+  --sample-muted: #665F4F;
+  --sample-rule: #DDD9CE;
+  --sample-accent: #B0522F;
+  --sample-deep: #1B1A18;
+  --sample-info: #3A5C8C;
+  --sample-info-wash: #E8EEF6;
+  --sample-ok-wash: #E7F0E8;
+  --sample-warn-wash: #F6EEDC;
+
+  /* ---------- Layer 3：v1 兼容别名 ---------- */
+  --bg: var(--surface-0);
+  --bg2: var(--surface-1);
+  --bg3: var(--surface-2);
+  --border: var(--border-1);
+  --fg: var(--text-1);
+  --fg2: var(--text-2);
+  --green: var(--status-ok);
+  --red: var(--status-bad);
+  --yellow: var(--status-warn);
+  --magenta: var(--identity-verifier);
+  --green-bg: var(--status-ok-surface);
+  --green-bg-hover: var(--status-ok-surface);
+  --red-bg: var(--status-bad-surface);
+  --red-bg-hover: var(--status-bad-surface);
+  --yellow-bg: var(--status-warn-surface);
+  --yellow-bg-alt: var(--p-warn-surface-alt);
+  --magenta-bg: var(--identity-verifier-surface);
+  --magenta-border: var(--identity-verifier);
+  --magenta-border-strong: var(--identity-verifier);
+  --btn-primary-text: var(--on-accent);
+  --btn-allow-text: var(--status-ok);
+  --btn-deny-text: var(--status-bad);
+  --approval-card-bg: var(--status-warn-surface);
+  --tl-border: var(--border-1);
+  --log-entry-bg: var(--surface-0);
+  --log-entry-bg-hover: var(--surface-1);
+  --tab-active-bg: var(--surface-2);
+  --tab-inactive-bg: transparent;
+  --focus-ring: var(--focus);
+
+  /* ---------- 字体阶梯 ----------
+     下限硬性抬高：辅助 ≥12px、正文 ≥14px（委托方 §11 的建议，s3 未做）。
+     衬线只用于大字号：Windows 上中文衬线依赖 Noto Serif SC（已实测在场），
+     万一缺席也只影响少数几处标题，不会让整页中文变成小字号宋体。 */
+  --font-display: Georgia, "Noto Serif SC", STSong, Cambria, serif;
+  --font-ui: "Segoe UI", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+  --font-mono: "Cascadia Code", Consolas, ui-monospace, monospace;
+
+  --font-xs: 12px;
+  --font-sm: 12px;
+  --font-md: 13px;
+  --font-lg: 14px;
+  --font-xl: 17px;
+  --font-xxl: 20px;
+  --font-display-lg: 28px;
+
+  --leading-tight: 1.35;
+  --leading-normal: 1.6;
+  --leading-loose: 1.75;
+
+  /* ---------- 尺寸 ---------- */
+  --radius: 6px;
+  --radius-sm: 4px;
+  --radius-xs: 3px;
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 12px;
+  --space-lg: 16px;
+  --space-xl: 24px;
+
+  --measure: 40em;          /* 正文度量：40 个中文全角字（1 全角字 ≈ 1em）。
+                               用 em 不用 ch——ch 是拉丁"0"的宽度，对中文不对口，
+                               而且 em 会让度量随字号自动跟走。 */
+
+  /* 原生控件（date / 未升级的 select）跟页面亮暗走，避免系统白底浅字 */
+  color-scheme: light;
+}
+
+/* ---------- 暗色：暖炭，不是冷石板 ---------- */
+/* THEME-DARK-BLOCK */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+    --p-surface-0: #1B1A18;
+    --p-surface-1: #232220;
+    --p-surface-2: #2E2C29;
+    --p-line: #3A3835;
+    --p-line-strong: #4A4744;
+    --p-text-1: #F2F0EA;
+    --p-text-2: #C2BDB2;
+    --p-text-3: #9C968A;
+    --p-accent: #D9784F;
+    --p-accent-hover: #E8916B;
+    --p-on-accent: #1B1A18;
+    --p-ok: #6FBF7F;
+    --p-ok-surface: #1E2A20;
+    --p-warn: #D9A441;
+    --p-warn-surface: #2B2416;
+    --p-warn-surface-alt: #3A3018;
+    --p-bad: #E8705F;
+    --p-bad-surface: #2E1D1A;
+    --p-info: #7FA6D9;
+    --p-info-surface: #1C2430;
+    --p-verifier: #B18CE0;
+    --p-verifier-surface: #26203A;
+    --p-irreversible: #E08A5F;
+    --p-irreversible-surface: #31221A;
+    --p-focus: #E08A5F;
+    /* 代码高亮（暗色）。取自 VS Code Dark+ 的同族色 */
+    --p-code-bg: #161513;
+    --p-hl-comment: #7FA87F;
+    --p-hl-str: #D99A6C;
+    --p-hl-kw: #C495E8;
+    --p-hl-num: #8FD3C8;
+  }
+}
+
+/* THEME-DARK-BLOCK */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --p-surface-0: #1B1A18;
+  --p-surface-1: #232220;
+  --p-surface-2: #2E2C29;
+  --p-line: #3A3835;
+  --p-line-strong: #4A4744;
+  --p-text-1: #F2F0EA;
+  --p-text-2: #C2BDB2;
+  --p-text-3: #9C968A;
+  --p-accent: #D9784F;
+  --p-accent-hover: #E8916B;
+  --p-on-accent: #1B1A18;
+  --p-ok: #6FBF7F;
+  --p-ok-surface: #1E2A20;
+  --p-warn: #D9A441;
+  --p-warn-surface: #2B2416;
+  --p-warn-surface-alt: #3A3018;
+  --p-bad: #E8705F;
+  --p-bad-surface: #2E1D1A;
+  --p-info: #7FA6D9;
+  --p-info-surface: #1C2430;
+  --p-verifier: #B18CE0;
+  --p-verifier-surface: #26203A;
+  --p-irreversible: #E08A5F;
+  --p-irreversible-surface: #31221A;
+  --p-focus: #E08A5F;
+  /* 代码高亮（暗色）。取自 VS Code Dark+ 的同族色 */
+  --p-code-bg: #161513;
+  --p-hl-comment: #7FA87F;
+  --p-hl-str: #D99A6C;
+  --p-hl-kw: #C495E8;
+  --p-hl-num: #8FD3C8;
+}
+
+/* ---------- 石墨：中性深色，保留 Harness 的陶土强调 ---------- */
+:root[data-theme="graphite"] {
+  color-scheme: dark;
+  --p-surface-0: #141617;
+  --p-surface-1: #1C1F21;
+  --p-surface-2: #262A2D;
+  --p-line: #363B3F;
+  --p-line-strong: #4A5156;
+  --p-text-1: #F1F3F4;
+  --p-text-2: #C2C7CB;
+  --p-text-3: #A2A9AE;
+  --p-accent: #D77A52;
+  --p-accent-hover: #ED936C;
+  --p-on-accent: #141617;
+  --p-ok: #79C58A;
+  --p-ok-surface: #18271E;
+  --p-warn: #DAB05A;
+  --p-warn-surface: #292315;
+  --p-warn-surface-alt: #3A3018;
+  --p-bad: #EC7A68;
+  --p-bad-surface: #2C1D1B;
+  --p-info: #82A8CF;
+  --p-info-surface: #18232D;
+  --p-verifier: #A9BEB5;
+  --p-verifier-surface: #1C2924;
+  --p-irreversible: #E49268;
+  --p-irreversible-surface: #302119;
+  --p-focus: #ED936C;
+  --p-code-bg: #0F1112;
+  --p-hl-comment: #86AA86;
+  --p-hl-str: #D9A17D;
+  --p-hl-kw: #C5A6D9;
+  --p-hl-num: #8FD0C6;
+}
+
+/* ---------- 高对比：近黑底、强文字与边界，强调色仍保持暖色系 ---------- */
+:root[data-theme="contrast"] {
+  color-scheme: dark;
+  --p-surface-0: #050505;
+  --p-surface-1: #101010;
+  --p-surface-2: #1A1A1A;
+  --p-line: #5A5A5A;
+  --p-line-strong: #8A8A8A;
+  --p-text-1: #FFFFFF;
+  --p-text-2: #E6E6E6;
+  --p-text-3: #C7C7C7;
+  --p-accent: #FFB15A;
+  --p-accent-hover: #FFC47D;
+  --p-on-accent: #090909;
+  --p-ok: #8FE39F;
+  --p-ok-surface: #102417;
+  --p-warn: #FFD166;
+  --p-warn-surface: #2A2208;
+  --p-warn-surface-alt: #3A2F08;
+  --p-bad: #FF8175;
+  --p-bad-surface: #2B1010;
+  --p-info: #8CCBFF;
+  --p-info-surface: #0B1D2D;
+  --p-verifier: #B7D6C7;
+  --p-verifier-surface: #10241D;
+  --p-irreversible: #FF9A62;
+  --p-irreversible-surface: #2A160B;
+  --p-focus: #FFD166;
+  --p-code-bg: #000000;
+  --p-hl-comment: #A8CFA8;
+  --p-hl-str: #FFB987;
+  --p-hl-kw: #D0B3FF;
+  --p-hl-num: #8DE6DA;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+/**
+ * hidden 属性必须真的隐藏。
+ *
+ * UA 样式表里的 `[hidden] { display: none }` 优先级极低，任何作者写的
+ * `display: flex` 都能压过它。渲染层用 `hidden` 属性控制显隐的分区里，
+ * `.action-rail` 与 `.live-strip` 恰好都设了 display——后果是一个已经异常
+ * 终止的运行仍然挂着绿点显示"等待模型响应…"。界面在说谎，而这正是本轮
+ * 信息架构最不能犯的错。
+ *
+ * 用一条全局 !important 从结构上消灭这一类 bug，而不是逐个组件打补丁。
+ */
+[hidden] { display: none !important; }
+
+body {
+  font-family: var(--font-ui);
+  font-size: var(--font-lg);
+  line-height: var(--leading-normal);
+  background: var(--surface-0);
+  color: var(--text-1);
+  display: flex;
+  height: 100vh;
+  overflow: hidden;
+  /* 纸面观感：关掉子像素抖动，让暖色底上的正文更干净 */
+  -webkit-font-smoothing: antialiased;
+}
+
+/* 衬线只用于大字号标题——中文衬线依赖 Noto Serif SC，缺席时降级只影响这几处 */
+h1, h2, h3,
+.detail-task,
+.outcome-line,
+.factor-title,
+.overview-section-title,
+.rail-title {
+  font-family: var(--font-display);
+  line-height: var(--leading-tight);
+  font-weight: 600;
+}
+
+code, pre, .chip-name, .usage-table td, .log-entry-body {
+  font-family: var(--font-mono);
+}

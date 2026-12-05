@@ -4,7 +4,7 @@
  * 守的是「看得见的列表必须用 --surface / --text」，以及升级后事实源仍是 select。
  */
 import { describe, it, expect, beforeEach } from "vitest";
-import { readUiShellSourceSync } from "./ui-shell-source.js";
+import { readUiShellSourceSync, readUiStylesSync } from "./ui-shell-source.js";
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -65,7 +65,7 @@ describe("initThemeSelect", () => {
 
 describe("防再犯：可见下拉必须自绘", () => {
   it("菜单底和字用语义令牌，不给原生 select 上主题色", () => {
-    const css = readFileSync(join(root, "ui/public/styles.css"), "utf-8");
+    const css = readUiStylesSync();
     expect(css).toMatch(/\.theme-select-menu\s*\{[^}]*background:\s*var\(--surface-0\)/);
     expect(css).toMatch(/\.theme-select-menu\s*\{[^}]*color:\s*var\(--text-1\)/);
     expect(css).toMatch(/\.theme-select-option\s*\{[^}]*color:\s*var\(--text-1\)/);
@@ -91,7 +91,7 @@ describe("防再犯：可见下拉必须自绘", () => {
   });
 
   it("暗色主题声明 color-scheme: dark，避免系统控件仍按浅色画", () => {
-    const css = readFileSync(join(root, "ui/public/styles.css"), "utf-8");
+    const css = readUiStylesSync();
     expect(css).toMatch(/:root\s*\{[^}]*color-scheme:\s*light/);
     expect(css).toMatch(/\[data-theme="dark"\]\s*\{[^}]*color-scheme:\s*dark/);
     expect(css).toMatch(/\[data-theme="graphite"\]\s*\{[^}]*color-scheme:\s*dark/);

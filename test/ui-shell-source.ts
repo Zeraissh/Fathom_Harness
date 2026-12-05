@@ -30,3 +30,21 @@ export async function readUiShellSource(): Promise<string> {
 export function readUiShellScriptSync(): string {
   return readFileSync(UI_SHELL_MAIN_PATH, "utf-8");
 }
+
+export const UI_STYLES_CSS_PATH = join(UI_PUBLIC_DIR, "styles.css");
+
+/**
+ * 同步读取完整 UI 样式表：按 `ui/public/styles.css` 的 `@import url("./styles/...")`
+ * 顺序内联展开全部样式模块，保证静态对比度/断点/令牌审计与浏览器级联顺序一致。
+ */
+export function readUiStylesSync(): string {
+  const entry = readFileSync(UI_STYLES_CSS_PATH, "utf-8");
+  return entry.replace(/@import\s+url\(["']\.\/(styles\/[^"']+)["']\)\s*;/g, (_m, rel: string) =>
+    readFileSync(join(UI_PUBLIC_DIR, rel), "utf-8"),
+  );
+}
+
+/** 异步读取完整 UI 样式表（展开 @import 模块）。 */
+export async function readUiStyles(): Promise<string> {
+  return readUiStylesSync();
+}

@@ -21,7 +21,7 @@
  *   核查未通过·时间线: main/rework 来源区分
  */
 import { describe, expect, it } from "vitest";
-import { readUiShellSourceSync } from "./ui-shell-source.js";
+import { readUiShellSourceSync, readUiStylesSync } from "./ui-shell-source.js";
 import {
   createInitialState,
   reduceEvent,
@@ -1466,7 +1466,7 @@ describe("v2 R2 · 逐轮裁决与工具名回填 (V-08/V-12)", () => {
 describe("AC6 窄屏 CSS", () => {
   it("styles.css 含 max-width:700px 媒体查询实现单栏", () => {
     const cssPath = join(__dirname, "..", "ui", "public", "styles.css");
-    const css = readFileSync(cssPath, "utf-8");
+    const css = readUiStylesSync();
 
     expect(css).toContain("@media");
     expect(css).toContain("max-width: 700px");
@@ -1915,7 +1915,7 @@ describe("AC5 WCAG 对比度 (R-06)", () => {
   // 24-28 合并升级为「全部主题 × 全部色对」——新增主题不能绕过既有 WCAG 门禁。
   // 门禁只准加强不准削弱：旧版覆盖的五组色对全部包含在 PAIRS 里。
   describe.each(THEMES)("%s 主题", (theme) => {
-    const css = readFileSync(join(__dirname, "..", "ui", "public", "styles.css"), "utf-8");
+    const css = readUiStylesSync();
     const vars = parseThemes(css)[theme];
 
     it.each(PAIRS)("%s ≥ %s:1", (label, fgToken, bgToken, min) => {
@@ -1929,7 +1929,7 @@ describe("AC5 WCAG 对比度 (R-06)", () => {
   });
 
   it("全部显式主题定义的原始色板令牌名集合完全一致", () => {
-    const css = readFileSync(join(__dirname, "..", "ui", "public", "styles.css"), "utf-8");
+    const css = readUiStylesSync();
     const { blocks } = parseThemes(css);
     const base = blocks.find((b) => b.selector === ":root");
     const raw = (o) => Object.keys(o).filter((k) => k.startsWith("p-")).sort();
@@ -1941,7 +1941,7 @@ describe("AC5 WCAG 对比度 (R-06)", () => {
   });
 
   it("媒体查询暗色块与手动暗色块逐字段一致（防漂移）", () => {
-    const css = readFileSync(join(__dirname, "..", "ui", "public", "styles.css"), "utf-8");
+    const css = readUiStylesSync();
     const { blocks } = parseThemes(css);
     // 零构建下这段值无法复用，只能写两遍；写两遍就必须有东西盯着它们不分家
     const explicitDark = blocks.find((b) => b.selector.includes('[data-theme="dark"]'));
@@ -1952,7 +1952,7 @@ describe("AC5 WCAG 对比度 (R-06)", () => {
   });
 
   it("组件层不得直接引用 Layer 1 原始色板", () => {
-    const css = readFileSync(join(__dirname, "..", "ui", "public", "styles.css"), "utf-8");
+    const css = readUiStylesSync();
     const { blocks } = parseThemes(css);
     let outside = css;
     for (const b of [...blocks].sort((a, z) => z.start - a.start)) {
@@ -2206,7 +2206,7 @@ describe("AC6 无障碍语义 (R-05)", () => {
 
   it("32. 存在 :focus-visible 样式规则", () => {
     const cssPath = join(__dirname, "..", "ui", "public", "styles.css");
-    const css = readFileSync(cssPath, "utf-8");
+    const css = readUiStylesSync();
 
     expect(css).toContain(":focus-visible");
     // 至少有一条非空规则
@@ -2214,14 +2214,14 @@ describe("AC6 无障碍语义 (R-05)", () => {
   });
 
   it("用户气泡正文左对齐——长句居中会悬在胶囊中间", () => {
-    const css = readFileSync(join(__dirname, "..", "ui", "public", "styles.css"), "utf-8");
+    const css = readUiStylesSync();
     const blocks = css.match(/\.chat-msg--user[^{]*\{[^}]+\}/g) ?? [];
     expect(blocks.join("\n")).not.toMatch(/text-align:\s*center/);
     expect(css).toMatch(/\.chat-msg--user[^{]*\{[^}]*text-align:\s*left/);
   });
 
   it("带图用户气泡左侧预览不随 flex 收缩，和右侧正文并排", () => {
-    const css = readFileSync(join(__dirname, "..", "ui", "public", "styles.css"), "utf-8");
+    const css = readUiStylesSync();
     expect(css).toMatch(/\.chat-msg--user\.chat-msg--user-media[^{]*\{[^}]*flex-direction:\s*row/);
     expect(css).toMatch(/\.chat-attach-previews[^{]*\{[^}]*flex:\s*0\s+0\s+46%/);
     expect(css).toMatch(/\.chat-attach-preview[^{]*\{[^}]*flex-shrink:\s*0/);
@@ -2353,7 +2353,7 @@ describe("AC7 运行列表元数据与筛选 (R-08)", () => {
 describe("AC8 CSS 令牌统一 (P2)", () => {
   it("36. styles.css 除主题定义块外无裸十六进制色值", () => {
     const cssPath = join(__dirname, "..", "ui", "public", "styles.css");
-    const css = readFileSync(cssPath, "utf-8");
+    const css = readUiStylesSync();
 
     // 多主题落地后不能只剔除第一个 :root：显式主题块也是合法的色值出处。
     // 用括号配平剔除**全部**含 :root 的块（顶层、@media 内、[data-theme] 覆盖），
@@ -2409,7 +2409,7 @@ describe("AC8 CSS 令牌统一 (P2)", () => {
 // ================================================================
 
 describe("V-20 字体阶梯", () => {
-  const css = readFileSync(join(__dirname, "..", "ui", "public", "styles.css"), "utf-8");
+  const css = readUiStylesSync();
 
   it("全表无小于 12px 的字号——辅助信息的硬下限", () => {
     // 委托方报告 §11 自己写的建议是辅助 ≥12px / 正文 ≥14px，s3 三轮都没做。
@@ -2469,7 +2469,7 @@ describe("V-20 图标：单色排印符，不用 emoji", () => {
   const EMOJI = /\p{Emoji_Presentation}|️/gu;
 
   it.each(["app.js", "index.html", "shell/main.js", "styles.css"])("%s 不含 emoji 字形", (file) => {
-    const src = readFileSync(join(__dirname, "..", "ui", "public", file), "utf-8");
+    const src = file === "styles.css" ? readUiStylesSync() : readFileSync(join(__dirname, "..", "ui", "public", file), "utf-8");
     const hits = [...src.matchAll(EMOJI)].map((m) => {
       const at = src.slice(Math.max(0, m.index - 30), m.index + 20).replace(/\s+/g, " ");
       return `${m[0]} @ …${at}…`;
@@ -2488,7 +2488,7 @@ describe("V-20 图标：单色排印符，不用 emoji", () => {
 });
 
 describe("V-24b 提交栏布局：整行子项必须能换行", () => {
-  const css = readFileSync(join(__dirname, "..", "ui", "public", "styles.css"), "utf-8");
+  const css = readUiStylesSync();
 
   /**
    * 实测抓到的 bug：装配面板是 in-flow 整行网格，一点开就把对话区挤成一条缝。
@@ -2520,7 +2520,7 @@ describe("V-24b 提交栏布局：整行子项必须能换行", () => {
 });
 
 describe("V-20 hidden 必须真的隐藏", () => {
-  const css = readFileSync(join(__dirname, "..", "ui", "public", "styles.css"), "utf-8");
+  const css = readUiStylesSync();
 
   /**
    * 实测抓到的 bug：一个已经异常终止的运行仍挂着绿点显示"等待模型响应…"。
@@ -2567,12 +2567,13 @@ describe("统一 composer：旧追加框不许回潮", () => {
   it("index.html / app.js / styles.css 里都不再出现 followup", () => {
     const dir = join(__dirname, "..", "ui", "public");
     for (const f of ["index.html", "shell/main.js", "app.js", "styles.css"]) {
-      expect(readFileSync(join(dir, f), "utf-8"), `${f} 残留旧追加框`).not.toContain("followup");
+      const content = f === "styles.css" ? readUiStylesSync() : readFileSync(join(dir, f), "utf-8");
+      expect(content, `${f} 残留旧追加框`).not.toContain("followup");
     }
   });
 
   it("底栏说明行独占一行——底栏是 flex-wrap，不给 100% 它会挤进控件行", () => {
-    const css = readFileSync(join(__dirname, "..", "ui", "public", "styles.css"), "utf-8");
+    const css = readUiStylesSync();
     expect(css).toMatch(/\.composer-note\s*\{[^}]*flex-basis:\s*100%/);
   });
 
@@ -2582,7 +2583,7 @@ describe("统一 composer：旧追加框不许回潮", () => {
    * 长得、摸上去都和能点的一模一样。那样的"可见"是在骗人。
    */
   it("禁用态有可见样式（否则「禁用而不是隐藏」这条纪律是空的）", () => {
-    const css = readFileSync(join(__dirname, "..", "ui", "public", "styles.css"), "utf-8");
+    const css = readUiStylesSync();
     expect(css).toMatch(/\.btn:disabled/);
     expect(css).toMatch(/:disabled[^{]*\{[^}]*cursor:\s*not-allowed/);
   });
@@ -2590,7 +2591,7 @@ describe("统一 composer：旧追加框不许回潮", () => {
 
 describe("CSS 变量：引用的必须定义过", () => {
   it("styles.css 里每个 var(--x) 都能在同文件找到定义", () => {
-    const css = readFileSync(join(__dirname, "..", "ui", "public", "styles.css"), "utf-8");
+    const css = readUiStylesSync();
     const used = new Set([...css.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) => m[1]));
     const defined = new Set([...css.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]));
     const missing = [...used].filter((v) => !defined.has(v));
@@ -2601,7 +2602,7 @@ describe("CSS 变量：引用的必须定义过", () => {
 describe("R-07 核查区视觉收敛", () => {
   it("37. CSS 中无大面积 magenta 背景（仅小元素使用）", () => {
     const cssPath = join(__dirname, "..", "ui", "public", "styles.css");
-    const css = readFileSync(cssPath, "utf-8");
+    const css = readUiStylesSync();
 
     // magenta-bg 应仅用于小元素如 badge、border 等，不应出现在大面积组件中
     // 检查没有 padding > 8px 的 magenta background
@@ -2623,7 +2624,7 @@ describe("R-07 核查区视觉收敛", () => {
 describe("AC-10 核查未通过 · 渲染语义", () => {
   it("38. verdict-badge--fail 使用错误色（红），与 verdict-badge--pass（绿）不同", () => {
     const cssPath = join(__dirname, "..", "ui", "public", "styles.css");
-    const css = readFileSync(cssPath, "utf-8");
+    const css = readUiStylesSync();
     const vars = parseRootVars(css);
 
     // verdict-badge--pass 使用绿色系
@@ -2722,7 +2723,7 @@ function resolveColor(value, vars, depth = 0) {
  */
 describe("AC-05 焦点环不许被组件规则压掉", () => {
   it("任何在 :focus 上写 outline:none 的规则，都必须限定 :not(:focus-visible)", () => {
-    const css = readFileSync(join(__dirname, "..", "ui", "public", "styles.css"), "utf-8");
+    const css = readUiStylesSync();
     const offenders: string[] = [];
     // 先把 @media 之类的开括号去掉，否则 `[^}]*` 会吞掉嵌套内容导致规则错位——
     // 把 outline:none 写进任何媒体块即可绕过这道门（复验实测的次生洞）
@@ -2740,7 +2741,7 @@ describe("AC-05 焦点环不许被组件规则压掉", () => {
   });
 
   it("全局 :focus-visible 规则仍在，且真的画了一个环", () => {
-    const css = readFileSync(join(__dirname, "..", "ui", "public", "styles.css"), "utf-8");
+    const css = readUiStylesSync();
     // 选择器必须整行独占（前面只能是行首/注释结尾/上一条规则的 }），
     // 否则会匹配到 `.foo :focus-visible` 这类后代选择器，测的就不是全局那条了
     const rule = css.match(/(?:^|\}|\*\/)\s*:focus-visible\s*\{([^}]*)\}/);
@@ -2757,7 +2758,7 @@ describe("AC-05 焦点环不许被组件规则压掉", () => {
  * jsdom 不做布局，这里只能守住"规则还在、且用的是 auto 不是 hidden"。
  */
 describe("AC2-11 长日志的单帧预算靠 content-visibility 守住", () => {
-  const css = readFileSync(join(__dirname, "..", "ui", "public", "styles.css"), "utf-8");
+  const css = readUiStylesSync();
 
   it(".log-entry 上有 content-visibility:auto + contain-intrinsic-size", () => {
     const rule = css.match(/(?:^|\})\s*\.log-entry\s*\{([\s\S]*?)\}/);
@@ -3000,7 +3001,7 @@ describe("发送快捷键：Enter 发送（壳侧接线）", () => {
 });
 
 describe("直播条目的视觉记号", () => {
-  const css = readFileSync(join(__dirname, "..", "ui", "public", "styles.css"), "utf-8");
+  const css = readUiStylesSync();
 
   it("不再用虚线左边框区分直播态（委托方要求去掉），直播态由打字机光标承担", () => {
     expect(css).not.toMatch(/\.chat-msg--live\s*\{[^}]*border-left/);

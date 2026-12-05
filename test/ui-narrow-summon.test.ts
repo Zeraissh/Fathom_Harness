@@ -19,13 +19,13 @@
  *           位置关系。那要真实视口截图；本轮没起宿主（台账里记了原因）。
  */
 import { describe, expect, it } from "vitest";
-import { readUiShellSourceSync } from "./ui-shell-source.js";
+import { readUiShellSourceSync, readUiStylesSync } from "./ui-shell-source.js";
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const css = readFileSync(join(__dirname, "..", "ui", "public", "styles.css"), "utf-8");
+const css = readUiStylesSync();
 const appJs = readFileSync(join(__dirname, "..", "ui", "public", "app.js"), "utf-8");
 
 /** 注释换等长空白：不干扰花括号配平，索引不错位 */

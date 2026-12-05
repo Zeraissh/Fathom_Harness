@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { readUiShellSourceSync } from "./ui-shell-source.js";
+import { readUiShellSourceSync, readUiStylesSync } from "./ui-shell-source.js";
 import {
   FILE_TREE_COPY,
   FILES_RAIL_PREF,
@@ -28,7 +28,7 @@ import {
 
 const here = dirname(fileURLToPath(import.meta.url));
 const htmlSrc = readUiShellSourceSync();
-const cssSrc = readFileSync(join(here, "..", "ui", "public", "styles.css"), "utf-8");
+const cssSrc = readUiStylesSync();
 const treeSrc = readFileSync(join(here, "..", "ui", "public", "features", "file-tree.js"), "utf-8");
 
 const flush = () => new Promise((r) => setTimeout(r, 0));

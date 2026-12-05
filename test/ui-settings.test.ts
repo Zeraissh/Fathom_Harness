@@ -732,10 +732,7 @@ function cardFaceText(card) {
 }
 
 describe("MCP / Skills 小型市场", () => {
-  const styles = readFileSync(
-    join(dirname(fileURLToPath(import.meta.url)), "../ui/public/styles.css"),
-    "utf8",
-  );
+  const styles = readUiStylesSync();
 
   it("卡面短标题 + 一句，长说明只进详情", () => {
     expect(MCP_MARKET_HEADER).toMatch(/AGENT_UI_MCP=1/);
@@ -787,7 +784,7 @@ describe("MCP / Skills 小型市场", () => {
  * 写「默认关；需要时再开」，而新对话实际带着核查开跑（首跑 meta.verify=true）。
  * 活页复现：清档启动 → 勾选态 true → 真跑一轮 verify:true。
  */
-import { readUiShellSourceSync } from "./ui-shell-source.js";
+import { readUiShellSourceSync, readUiStylesSync } from "./ui-shell-source.js";
 
 describe("U2 · Code 脸核查出发状态跟设置中心同源", () => {
   const html = readUiShellSourceSync();

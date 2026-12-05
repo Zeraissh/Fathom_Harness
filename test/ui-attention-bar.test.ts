@@ -17,7 +17,7 @@
  *   接线  ：宿主在通知中心之后挂、与 boardApi 同一节拍刷新
  */
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { readUiShellSourceSync } from "./ui-shell-source.js";
+import { readUiShellSourceSync, readUiStylesSync } from "./ui-shell-source.js";
 import {
   createNotificationStore,
   applyRunEventToStore,
@@ -271,7 +271,7 @@ describe("initAttentionBar DOM 行为", () => {
 // ---------------------------------------------------------------
 
 describe("T20 呼吸点的样式判据", () => {
-  const css = readFileSync(join(here, "..", "ui", "public", "styles.css"), "utf8");
+  const css = readUiStylesSync();
 
   /** 把 :root / [data-theme=x] 块里的自定义属性解析成表（沿用 P0 T13 的手法） */
   function tokenTable() {
