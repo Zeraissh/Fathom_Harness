@@ -191,10 +191,10 @@ describe("CLI durable", () => {
     expect(cli).toMatch(/cliDurable\?\.noteEvent\(source, event\)/);
     expect(cli).toMatch(/case "model_call_start"/);
     expect(cli).toMatch(/case "model_call_end"/);
-    const server = readFileSync(path.join(root, "..", "ui", "server.ts"), "utf8");
-    expect(server).toMatch(/serializeTurnEventForArchive/);
-    expect(server).toMatch(/from "\.\.\/src\/archive-event\.js"/);
-    expect(server).toMatch(/return serializeTurnEventForArchive\(_source, event, segmentIndex\)/);
+    const runHelpers = readFileSync(path.join(root, "..", "ui", "server", "run-helpers.ts"), "utf8");
+    expect(runHelpers).toMatch(/serializeTurnEventForArchive/);
+    expect(runHelpers).toMatch(/from "\.\.\/\.\.\/src\/archive-event\.js"/);
+    expect(runHelpers).toMatch(/return serializeTurnEventForArchive\(_source, event, segmentIndex\)/);
   });
 
   it("CLI 宿主把半截 DAG 续跑接到 plan_progress / --resume-run（host-lags）", () => {

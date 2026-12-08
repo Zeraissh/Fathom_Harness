@@ -6004,7 +6004,8 @@ import("/features/notifications.js").then((notifications) => {
     onAnnounce: (msg) => announceStatus(msg),
   };
   // Phase 1 试点 Island：优先挂载 React 19 聚合条；未执行 ui:build 时无感回退旧版。
-  import("/web/islands.js")
+  const islandsModuleUrl = "/web/islands.js";
+  import(/* @vite-ignore */ islandsModuleUrl)
     .then((islands) => {
       attentionBarApi = islands.initAttentionBarIsland(attnMount, {
         ...attnHost,

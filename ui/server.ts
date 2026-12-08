@@ -1127,7 +1127,8 @@ export function createUiServer(options: UiServerOptions = {}): UiServerHandle {
       : typeof options.designTemplatesDir === "string"
         ? resolve(options.designTemplatesDir)
         : (() => {
-            for (const candidate of [join(__dirname, ".."), join(__dirname, "..", "..")]) {
+            const serverDir = dirname(fileURLToPath(import.meta.url));
+          for (const candidate of [join(serverDir, ".."), join(serverDir, "..", "..")]) {
               const root = designTemplatesRootFromRepo(candidate);
               if (existsSync(root)) return root;
             }
