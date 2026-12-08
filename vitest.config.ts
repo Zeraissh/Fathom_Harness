@@ -13,7 +13,7 @@ export default defineConfig({
     include: ["test/**/*.test.ts", "test/**/*.test.tsx", "ui/web/src/**/*.test.tsx"],
     coverage: {
       provider: "v8",
-      include: ["src/**", "ui/*.ts"],
+      include: ["src/**", "ui/*.ts", "ui/server/*.ts"],
       exclude: [
         "src/**/*.d.ts",
         "ui/**/*.d.ts",

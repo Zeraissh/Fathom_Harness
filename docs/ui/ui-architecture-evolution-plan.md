@@ -71,7 +71,8 @@
 | Phase 0 | P0-3 洗绿 UI 测试基线 | ✅ 基线就绪 | Linux 全量 76/77 文件全绿（仅 1 条并发超时）；每日定时 `nightly.yml` 已于 `6274c35` 移除 |
 | Phase 1 | P1-1 `ui/web/` React 19 + Vite + TS 工程底座 | ✅ 已完成 | `ui/web/{tsconfig,vite.config}`、`ui:dev`/`ui:build`/`typecheck:web`、集成进 `build` 与 `cross-app sync:ui` |
 | Phase 1 | P1-2 `ui/shared/api-types.ts` 共享协议类型 | ✅ 已完成 | 收拢 WorkspaceFace / ThemeMode / RunStatus / Attention / TouchedFile / SSE 共享类型 |
-| Phase 1 | P1-3 双轨 `StateStore` + `mountIsland` 试点 | ✅ 已完成 | `bridge/{store,mountIsland}` + 首个 React 19 试点 `AttentionBar`（CSS Modules + Testing Library 行为测试 + 旧壳无感回退） |
-| Phase 2 | P2-1~P2-3 `ui/server.ts` 领域拆分 | ⏳ 下一步 | — |
+| Phase 1 | P1-3 双轨 `StateStore` + `mountIsland` 试点 | ✅ 已完成 | `823dca8`：`bridge/{store,mountIsland}` + 首个 React 19 试点 `AttentionBar`（已推送） |
+| Phase 2 | P2-1 抽离 `ui/server/{http,static,search-and-changes,router}.ts` | ✅ 已完成 | 从 `ui/server.ts` 抽离 1,358 行（14,786 → 13,428 行），全量重导出兼容 |
+| Phase 2 | P2-2~P2-3 `run-helpers` / `run-manager` 与领域路由拆分 | ⏳ 进行中 | — |
 | Phase 3 | Wave 1~5 结合 P2（T22–T27）逐模块迁移 | ⬜ 待开始 | — |
 | Phase 4 | P4-1~P4-3 源码锁迁移 + Playwright 回归门禁 | ⬜ 待开始 | 贯穿各阶段 |
