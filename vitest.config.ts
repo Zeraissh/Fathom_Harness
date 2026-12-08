@@ -1,14 +1,16 @@
 import { defineConfig } from "vitest/config";
+import react from "@vitejs/plugin-react";
 
-// 只收 test/ 下的单测——eval/fixtures/ 里的 fixture 自带 node:test 测试文件，
+// 只收 test/ 下的单测与 ui/web/src/ 下的 React 组件测试——eval/fixtures/ 里的 fixture 自带 node:test 测试文件，
 // 是被测【数据】而非本框架的测试；vitest 误收会以失败文件形式污染 npm test
 // （2026-08-01 发现：此前靠 grep 管道掩盖了非零退出）。
 //
 // Coverage 棘轮（TEST-01a）：阈值锁在实测值下方一点，只许升不许降。
 // 数字与理由见 docs/08-maturity-optimization-checklist.md TEST-01。
 export default defineConfig({
+  plugins: [react()],
   test: {
-    include: ["test/**/*.test.ts"],
+    include: ["test/**/*.test.ts", "test/**/*.test.tsx", "ui/web/src/**/*.test.tsx"],
     coverage: {
       provider: "v8",
       include: ["src/**", "ui/*.ts"],

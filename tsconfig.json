@@ -10,5 +10,6 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["src", "test", "eval", "ui"]
+  "include": ["src", "test", "eval", "ui"],
+  "exclude": ["ui/web"]
 }

@@ -8,5 +8,5 @@
     "declaration": false
   },
   "include": ["src", "ui"],
-  "exclude": ["test", "eval", "dist", "cross-app"]
+  "exclude": ["test", "eval", "dist", "cross-app", "ui/web"]
 }

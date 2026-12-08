@@ -18,12 +18,15 @@ const source = resolve(crossRoot, '..', 'ui', 'public');
 
 // 同步清单：ui/public 里 Web UI 的全部静态入口（文件 + 整目录）。
 const ENTRIES = ['index.html', 'app.js', 'styles.css', 'core', 'dom', 'features', 'shell', 'styles'];
+// 可选产物目录：由根仓 `npm run ui:build` 生成的 React 19 Island 构建产物，存在时一并同步。
+const OPTIONAL_ENTRIES = ['web'];
 
 if (!existsSync(source)) {
   throw new Error(`找不到 UI 事实源目录：${source}（应在仓库根下 ui/public）`);
 }
 
 let copied = 0;
+const syncedNames = [];
 for (const entry of ENTRIES) {
   const from = join(source, entry);
   const to = join(crossRoot, entry);
@@ -35,6 +38,17 @@ for (const entry of ENTRIES) {
   if (statSync(from).isDirectory()) mkdirSync(to, { recursive: true });
   cpSync(from, to, { recursive: true });
   copied += 1;
+  syncedNames.push(entry);
+}
+for (const entry of OPTIONAL_ENTRIES) {
+  const from = join(source, entry);
+  const to = join(crossRoot, entry);
+  rmSync(to, { recursive: true, force: true });
+  if (!existsSync(from)) continue;
+  if (statSync(from).isDirectory()) mkdirSync(to, { recursive: true });
+  cpSync(from, to, { recursive: true });
+  copied += 1;
+  syncedNames.push(entry);
 }
 
-console.log(`UI synced: ui/public → cross-app（${copied} 项：${ENTRIES.join(', ')}）`);
+console.log(`UI synced: ui/public → cross-app（${copied} 项：${syncedNames.join(', ')}）`);

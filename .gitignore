@@ -98,3 +98,6 @@ eval/persona-ux/_audit-*/video/
 
 # 计划 2 任务 1：两脸/PR 差异的活页夹具（脚本 scripts/git-fixture.mjs 生成）
 .git-fixture/
+
+# Phase 1: Vite 前端构建产物（由 npm run ui:build / npm run build 生成，不进仓）
+ui/public/web/

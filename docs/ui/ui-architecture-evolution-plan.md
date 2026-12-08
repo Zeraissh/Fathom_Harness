@@ -67,11 +67,11 @@
 | 阶段 | 任务项 | 状态 | 提交 / 备注 |
 |---|---|---|---|
 | Phase 0 | P0-1 抽离 `index.html` 内联脚本至 `ui/public/shell/main.js` | ✅ 已完成 | `3e2fbc2`：`index.html` 6912→527 行；23 个静态锁测试对齐全绿 |
-| Phase 0 | P0-2 拆分 `styles.css` 与收敛响应式断点 | ✅ 已完成 | `styles.css` 11779→17 行 `@import` 清单，拆为 7 个有序模块；14 个 CSS 测试 944/944 全绿；`build` + `cross-app sync:ui` 验证通过 |
-| Phase 0 | P0-3 洗绿 UI 测试基线 | ⏳ 下一步 | Linux 基线已 76/77 文件全绿，仅剩 1 条 `ui-server.test.ts` 并发超时待排查 |
-| Phase 1 | P1-1 `ui/web/` React 19 + Vite + TS 工程底座 | ⬜ 待开始 | — |
-| Phase 1 | P1-2 `ui/shared/api-types.ts` 共享协议类型 | ⬜ 待开始 | — |
-| Phase 1 | P1-3 双轨 `StateStore` + `mountIsland` 试点 | ⬜ 待开始 | — |
-| Phase 2 | P2-1~P2-3 `ui/server.ts` 领域拆分 | ⬜ 待开始 | 可与 Phase 1 并行 |
+| Phase 0 | P0-2 拆分 `styles.css` 与收敛响应式断点 | ✅ 已完成 | `86b7e76`：`styles.css` 11779→17 行 `@import` 清单，拆为 7 个有序模块；14 个 CSS 测试 944/944 全绿 |
+| Phase 0 | P0-3 洗绿 UI 测试基线 | ✅ 基线就绪 | Linux 全量 76/77 文件全绿（仅 1 条并发超时）；每日定时 `nightly.yml` 已于 `6274c35` 移除 |
+| Phase 1 | P1-1 `ui/web/` React 19 + Vite + TS 工程底座 | ✅ 已完成 | `ui/web/{tsconfig,vite.config}`、`ui:dev`/`ui:build`/`typecheck:web`、集成进 `build` 与 `cross-app sync:ui` |
+| Phase 1 | P1-2 `ui/shared/api-types.ts` 共享协议类型 | ✅ 已完成 | 收拢 WorkspaceFace / ThemeMode / RunStatus / Attention / TouchedFile / SSE 共享类型 |
+| Phase 1 | P1-3 双轨 `StateStore` + `mountIsland` 试点 | ✅ 已完成 | `bridge/{store,mountIsland}` + 首个 React 19 试点 `AttentionBar`（CSS Modules + Testing Library 行为测试 + 旧壳无感回退） |
+| Phase 2 | P2-1~P2-3 `ui/server.ts` 领域拆分 | ⏳ 下一步 | — |
 | Phase 3 | Wave 1~5 结合 P2（T22–T27）逐模块迁移 | ⬜ 待开始 | — |
 | Phase 4 | P4-1~P4-3 源码锁迁移 + Playwright 回归门禁 | ⬜ 待开始 | 贯穿各阶段 |

@@ -5991,20 +5991,35 @@ import("/features/notifications.js").then((notifications) => {
   notificationsApi.syncRuns();
   // T20「待你处理」聚合条：数据源就是上面这个 store，不建第二份账本。
   // 必须等通知中心就绪再挂——它没 store 可读时只会恒隐藏，白挂一次。
-  import("/features/attention-bar.js").then((attn) => {
-    attentionBarApi = attn.initAttentionBar(document.getElementById("attention-mount"), {
-      getStore: () => notificationsApi?.getStore?.() ?? null,
-      // 待决类要落到**干预点**，不是只把会话打开：否则用户还得自己在长对话里找那张卡
-      onOpenItem: (item) => {
-        if (!item?.runId) return;
-        selectRun(item.runId);
-        if (item.category === "decision") revealDecisionDock(item.runId);
-      },
-      onOpenPanel: () => notificationsApi?.open?.(),
-      onAnnounce: (msg) => announceStatus(msg),
-    });
-    attentionBarApi?.refresh();
-  }).catch(() => { /* 聚合条是增强项，加载失败静默降级 */ });
+  const attnMount = document.getElementById("attention-mount");
+  const attnHost = {
+    getStore: () => notificationsApi?.getStore?.() ?? null,
+    // 待决类要落到**干预点**，不是只把会话打开：否则用户还得自己在长对话里找那张卡
+    onOpenItem: (item) => {
+      if (!item?.runId) return;
+      selectRun(item.runId);
+      if (item.category === "decision") revealDecisionDock(item.runId);
+    },
+    onOpenPanel: () => notificationsApi?.open?.(),
+    onAnnounce: (msg) => announceStatus(msg),
+  };
+  // Phase 1 试点 Island：优先挂载 React 19 聚合条；未执行 ui:build 时无感回退旧版。
+  import("/web/islands.js")
+    .then((islands) => {
+      attentionBarApi = islands.initAttentionBarIsland(attnMount, {
+        ...attnHost,
+        deriveSummary: notifications.deriveAttentionSummary,
+        formatCopy: notifications.attentionBarCopy,
+      });
+      attentionBarApi?.refresh();
+    })
+    .catch(() =>
+      import("/features/attention-bar.js").then((attn) => {
+        attentionBarApi = attn.initAttentionBar(attnMount, attnHost);
+        attentionBarApi?.refresh();
+      }),
+    )
+    .catch(() => { /* 聚合条是增强项，加载失败静默降级 */ });
 }).catch(() => { /* 通知中心是增强项，加载失败静默降级 */ });
 
 // ---- 记忆面板（T5）----
