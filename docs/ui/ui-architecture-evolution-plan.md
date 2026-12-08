@@ -74,7 +74,8 @@
 | Phase 1 | P1-3 双轨 `StateStore` + `mountIsland` 试点 | ✅ 已完成 | `823dca8`：`bridge/{store,mountIsland}` + 首个 React 19 试点 `AttentionBar`（已推送） |
 | Phase 2 | P2-1 抽离 `ui/server/{http,static,search-and-changes,router}.ts` | ✅ 已完成 | `a3bfd4d`：抽离 1,358 行（14,786 → 13,428 行，已推送） |
 | Phase 2 | P2-2 抽离 `ui/server/run-helpers.ts`（预算/审批/计划/检查点/序列化） | ✅ 已完成 | `1930dcd`：抽离 28 个纯领域函数（13,428 → 12,896 行，已推送） |
-| Phase 2 | P2-3a 抽离 `ui/server/types.ts`（解除路由模块对 `StoredRun` 等核心类型的循环依赖） | ✅ 已完成 | 抽离 621 行（12,896 → 12,275 行），`typecheck` + `build` 全绿 |
-| Phase 2 | P2-3b 按领域拆分 `handleRequest` 路由处理器至 `ui/server/routes/*.ts` | ⏳ 下一步 | — |
+| Phase 2 | P2-3a 抽离 `ui/server/types.ts`（解除路由模块对 `StoredRun` 等核心类型的循环依赖） | ✅ 已完成 | `ff2e44d`：抽离 621 行（12,896 → 12,275 行，已推送） |
+| Phase 2 | P2-3b 领域路由拆分（第 1 批：`ui/server/routes/export-and-preview.ts`） | ✅ 已完成 | 抽离 12 个导出/预览/模板路由（12,275 → 11,631 行），5 组测试 31/31 全绿 |
+| Phase 2 | P2-3c 领域路由拆分（后续：`workspace-git` / `interventions` / `runs` 等） | ⏳ 待继续 | 可与 Phase 3 前端迁移交替推进 |
 | Phase 3 | Wave 1~5 结合 P2（T22–T27）逐模块迁移 | ⬜ 待开始 | — |
 | Phase 4 | P4-1~P4-3 源码锁迁移 + Playwright 回归门禁 | ⬜ 待开始 | 贯穿各阶段 |
