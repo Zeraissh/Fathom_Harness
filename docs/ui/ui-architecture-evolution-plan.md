@@ -96,8 +96,10 @@
 | Phase 3 | Wave 5-E 欢迎起步画廊（`StarterGallery`）+ 排队消息芯片（`QueueChips`）迁 React 19 + CSS Modules | ✅ 已完成 | `cd7fffb`：17 个 React 19 Islands；Vitest 18 文件 332/332 + Playwright `ui-layout-themes-islands`（4/4）全绿（已推送） |
 | Phase 3 | Wave 5-F 对话流主干（`ConversationStream`）迁 React 19 + CSS Modules | ✅ 已完成 | `3e5f76d`：18 个 React 19 Islands（全仓主干视图/浮层/侧栏/右栏/决策坞/欢迎页/排队芯片/对话流全量覆盖）；Vitest 19 文件 333/333 + Playwright `approval`（7/7）+ `ui-layout-themes-islands`（4/4）全绿（已推送） |
 | Phase 2 (深化) | P2-3e 领域路由拆分（第 4 批：`models-and-pricing` / `mcp-and-packs` / `uploads`） | ✅ 已完成 | `0e1b0e7`：抽离 21 个路由（`ui/server.ts` 10,188 → 9,559 行，累计瘦身 5,227 行，共 10 个独立路由模块）；297/297 服务端测试全绿（已推送） |
-| Phase 2 (深化) | P2-3f 领域路由拆分（第 5 批：`run-controls`：artifactsList / runsList / extendBudget / fork / rewind / messageQueue / transcript / trace / stop / deleteRun） | ✅ 已完成 | 抽离 10 个 run 控制与观测路由（`ui/server.ts` 9,559 → **9,260 行**，累计瘦身 **5,526 行**，共 **11 个独立路由模块**）；`typecheck` + `build` + 278/278 服务端测试全绿 |
-| Phase 4 | 长期演进收尾（旧版回退路径按需下线 / `ui/server.ts` 剩余 `followUp` 路由拆解） | ⏳ 可选深化 | 前端 18 个 React 19 Islands + 后端 11 个路由模块 + Phase 4 真实浏览器门禁均已落地 |
+| Phase 2 (深化) | P2-3f 领域路由拆分（第 5 批：`run-controls`：artifactsList / runsList / extendBudget / fork / rewind / messageQueue / transcript / trace / stop / deleteRun） | ✅ 已完成 | `d92ac1f`：抽离 10 个 run 控制与观测路由（`ui/server.ts` 9,559 → 9,260 行，累计瘦身 5,526 行，共 11 个独立路由模块，已推送） |
+| Phase 2 (深化) | P2-3g 领域路由拆分（第 6 批：`follow-up`：运行中插队/排队、归档复活/同 run 续跑/派生续跑与实时追问） | ✅ 已完成 | 抽离 ~600 行 `followUp` 路由至 `ui/server/routes/follow-up.ts`（`ui/server.ts` 9,260 → **8,712 行**，累计瘦身 **6,074 行**，共 **12 个独立路由模块**，HTTP switch 路由表已全面收口）；`typecheck` + `build` + 服务端测试全绿 |
+| Phase 4 | 长期演进收尾（全仓前端 18 个 React 19 Islands + 后端 12 个路由模块 + Playwright 真实浏览器门禁） | ✅ 里程碑达成 | 架构演进主干全部落地，后续按业务需求迭代即可 |
+
 
 
 
