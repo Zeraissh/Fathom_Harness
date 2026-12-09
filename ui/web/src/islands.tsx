@@ -54,6 +54,12 @@ import {
   type QueueChipsStoreState,
 } from "./islands/QueueChips";
 import {
+  ConversationStream,
+  type ChatStreamItem,
+  type ConversationStreamLogic,
+  type ConversationStreamStoreState,
+} from "./islands/ConversationStream";
+import {
   SchedulesView,
   type ScheduleEntry,
   type SchedulePreset,
@@ -2782,6 +2788,91 @@ export function initQueueChipsIsland(
     unmount() {
       mounted.unmount();
     },
+  };
+}
+
+export interface ConversationStreamPayload {
+  items: ChatStreamItem[];
+  status: string;
+  changeCardReviewed: unknown;
+  onCommitted?: () => void;
+}
+
+export interface ConversationStreamIslandApi {
+  render(hostEl: HTMLElement | null, payload: ConversationStreamPayload | null): void;
+  unmount(): void;
+}
+
+/**
+ * 供旧壳 `ui/public/shell/main.js` 调用的 React 19 对话流主干挂载入口（Phase 3 Wave 5-F）。
+ * 由 `app.js` 的 `setConversationRenderer` 委托调用，支持切换会话时平滑重挂与卸载，
+ * 完整保留 V-10 键控更新、流式就地刷新（`updateLiveNode`）、折叠态保护与贴底跟随（`keepScrollAnchored`）。
+ */
+export function initConversationStreamIsland(
+  logic: ConversationStreamLogic,
+): ConversationStreamIslandApi {
+  const store = createExternalStore<ConversationStreamStoreState>({
+    items: [],
+    status: "running",
+    changeCardReviewed: null,
+    renderSeq: 0,
+  });
+
+  let currentHost: HTMLElement | null = null;
+  let currentMounted: { unmount: () => void } | null = null;
+  let seq = 0;
+
+  const unmountCurrent = () => {
+    if (currentMounted) {
+      currentMounted.unmount();
+      currentMounted = null;
+    }
+    currentHost = null;
+  };
+
+  const renderStream = (
+    hostEl: HTMLElement | null,
+    payload: ConversationStreamPayload | null,
+  ) => {
+    if (!hostEl || !payload) {
+      unmountCurrent();
+      return;
+    }
+
+    const scroller = (hostEl.closest(".content-area") as HTMLElement | null) ?? hostEl;
+    if ((scroller as HTMLElement & { __followBottom?: boolean }).__followBottom === undefined) {
+      // 在 React 提交新 DOM 前先绑定贴底意图监听器，避免首次增长时丢失初始底部判定
+      logic.keepScrollAnchored(scroller, () => {});
+    }
+
+    if (currentHost !== hostEl) {
+      unmountCurrent();
+      hostEl.dataset.islandHost = "conversation-stream";
+      hostEl.innerHTML = "";
+      currentHost = hostEl;
+      currentMounted = mountIsland(
+        hostEl,
+        <ConversationStream
+          store={store}
+          logic={logic}
+          getHostElement={() => currentHost}
+        />,
+      );
+    }
+
+    seq += 1;
+    store.setSnapshot({
+      items: payload.items,
+      status: payload.status,
+      changeCardReviewed: payload.changeCardReviewed,
+      renderSeq: seq,
+      onCommitted: payload.onCommitted,
+    });
+  };
+
+  return {
+    render: renderStream,
+    unmount: unmountCurrent,
   };
 }
 

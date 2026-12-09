@@ -1296,8 +1296,8 @@ let sidebarRunListApi = null;
   const queueChipsMount = document.getElementById("queue-chips");
   if (runListMount || actionDockMount || starterGalleryMount || queueChipsMount) {
     const coreIslandsUrl = "/web/islands.js";
-    Promise.all([import(/* @vite-ignore */ coreIslandsUrl), import("/app.js")])
-      .then(([islands, appMod]) => {
+    Promise.all([import(/* @vite-ignore */ coreIslandsUrl), import("/app.js"), import("/dom/patch.js")])
+      .then(([islands, appMod, patchMod]) => {
         if (runListMount && typeof islands.initSidebarRunListIsland === "function") {
           sidebarRunListApi = islands.initSidebarRunListIsland(runListMount, {
             groupRunsByWorkdir: appMod.groupRunsByWorkdir,
@@ -1321,6 +1321,23 @@ let sidebarRunListApi = null;
           });
           if (actionDockApi) {
             appMod.setActionDockRenderer((payload) => actionDockApi.render(payload));
+          }
+        }
+        if (
+          typeof islands.initConversationStreamIsland === "function" &&
+          typeof appMod.setConversationRenderer === "function"
+        ) {
+          const conversationStreamApi = islands.initConversationStreamIsland({
+            chatItemSig: appMod.chatItemSig,
+            renderChatItem: appMod.renderChatItem,
+            updateLiveNode: appMod.updateLiveNode,
+            thinkingPrefOpen: appMod.thinkingPrefOpen,
+            keepScrollAnchored: patchMod.keepScrollAnchored,
+          });
+          if (conversationStreamApi) {
+            appMod.setConversationRenderer((hostEl, payload) =>
+              conversationStreamApi.render(hostEl, payload),
+            );
           }
         }
         if (
@@ -1355,7 +1372,7 @@ let sidebarRunListApi = null;
           if (queueChipsApi) syncQueueChips();
         }
       })
-      .catch(() => { /* 未构建时回退旧版 renderRunList / patchApprovalRail / renderStarterGallery / renderQueueChips */ });
+      .catch(() => { /* 未构建时回退旧版 renderRunList / patchApprovalRail / patchConversation / renderStarterGallery / renderQueueChips */ });
   }
 }
 

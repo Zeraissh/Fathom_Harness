@@ -7524,6 +7524,17 @@ function patchCampaignStrip(parts, state, callbacks) {
   }
 }
 
+let conversationRenderer = null;
+
+/**
+ * 注册 React 19 对话流主干渲染器（Phase 3 Wave 5-F）。
+ * 传入 null 恢复旧版命令式 patchList 路径。
+ * @param {((host: HTMLElement | null, payload: any) => void) | null} fn
+ */
+export function setConversationRenderer(fn) {
+  conversationRenderer = typeof fn === "function" ? fn : null;
+}
+
 function patchConversation(parts, state, live, callbacks) {
   const host = parts.conversation;
   if (!host) return;
@@ -7536,83 +7547,95 @@ function patchConversation(parts, state, live, callbacks) {
         threadFiles: callbacks?.threadFiles,
       });
 
-  if (items.length === 0) {
-    host.__patchNodes = undefined;
-    host.innerHTML =
-      state.status === "running"
-        ? '<p class="empty-note">刚开始，还没有内容。</p>'
-        : '<p class="empty-note">这次运行没有产生对话内容。</p>';
-    return;
-  }
-  const empty = host.querySelector(".empty-note");
-  if (empty) empty.remove();
+  if (conversationRenderer) {
+    conversationRenderer(host, {
+      items,
+      status: state.status,
+      changeCardReviewed: callbacks?.changeCardReviewed ?? null,
+      onCommitted: () => {
+        void hydrateLocalPathLinks(host, state, callbacks);
+        void hydrateArtifactCards(host, state, callbacks);
+      },
+    });
+  } else {
+    if (items.length === 0) {
+      host.__patchNodes = undefined;
+      host.innerHTML =
+        state.status === "running"
+          ? '<p class="empty-note">刚开始，还没有内容。</p>'
+          : '<p class="empty-note">这次运行没有产生对话内容。</p>';
+      return;
+    }
+    const empty = host.querySelector(".empty-note");
+    if (empty) empty.remove();
 
-  /**
-   * **键控补丁，不是整段重画。**
-   *
-   * 初版这里是一句 `innerHTML = renderChatStream(...)`。流式一开，签名每来一个
-   * 字就变一次，于是整段对话每秒重建几十遍——后果是**用户点开的思考过程当场
-   * 被关上**（`<details open>` 随节点一起没了），滚动位置也一起归零。
-   * 委托方那句"点开思考过程就应该永远显示"，缺的正是这一层。
-   *
-   * 这也正是本仓 V-10 早就定下的纪律（已存在 key 的节点永不重建，只更新），
-   * 我在把对话搬成主干时把它漏掉了。
-   */
-  /**
-   * **贴底跟随**：人在底部就跟着新内容往下走，人往上翻了就别动他
-   * （委托方："在流式的情况下在最底部的时候应该一直往下移动，
-   *  然后不在最底部的时候就不往下移动"）。
-   *
-   * 这是 GitHub Actions / 各家日志面板的标准行为，本仓的 `keepScrollAnchored`
-   * 早就实现了它，只是**日志面在用、对话没接**——而流式恰恰全在对话里，
-   * 于是"正在写"的那一段每次都长在视野之外。
-   */
-  const scroller = host.closest(".content-area") || host;
-  keepScrollAnchored(scroller, () => {
-  patchList(host, items, {
-    key: (it) => it.key,
-    create: (it) => {
-      const node = document.createElement("div");
-      node.className = "chat-item";
-      const chatEnv = { changeCardReviewed: callbacks?.changeCardReviewed ?? null };
-      node.__sig = chatItemSig(it, chatEnv);
-      node.innerHTML = renderChatItem(it, thinkingPrefOpen(), chatEnv);
-      return node;
-    },
-    update: (node, it) => {
-      const chatEnv = { changeCardReviewed: callbacks?.changeCardReviewed ?? null };
-      const sig = chatItemSig(it, chatEnv);
-      if (node.__sig === sig) return;
-      const group = node.querySelector("details.chat-tool-group");
-      const wasOpen = Boolean(group?.open);
-      // 「本场改动」卡的展开状态同样保住：已阅会变 sig（重画），
-      // 用户点开的文件不能跟着合上
-      // （T7 起卡的结构是 div.chat-change-card > details.chat-change-card-details——
-      //   a11y 改出来的兄弟按钮结构；选择器不跟新，已阅一按整卡就合上）
-      const cardOpen = Boolean(node.querySelector("details.chat-change-card-details")?.open);
-      const changeFileOpen = new Set();
-      for (const d of node.querySelectorAll("details.chat-change-file[data-path][open]")) {
-        changeFileOpen.add(d.getAttribute("data-path"));
-      }
-      node.__sig = sig;
-      // 流式那条**就地改文本**，绝不重建：它每来一个字就走一次这里，
-      // 重建等于把用户刚点开的 details 一秒关上几十遍
-      if (it.kind === "live" && updateLiveNode(node, it)) return;
-      node.innerHTML = renderChatItem(it, thinkingPrefOpen(), chatEnv);
-      if (wasOpen) {
-        const next = node.querySelector("details.chat-tool-group");
-        if (next) next.open = true;
-      }
-      if (it.kind === "changecard") {
-        const card = node.querySelector("details.chat-change-card-details");
-        if (card && cardOpen) card.open = true;
-        for (const d of node.querySelectorAll("details.chat-change-file[data-path]")) {
-          if (changeFileOpen.has(d.getAttribute("data-path"))) d.open = true;
+    /**
+     * **键控补丁，不是整段重画。**
+     *
+     * 初版这里是一句 `innerHTML = renderChatStream(...)`。流式一开，签名每来一个
+     * 字就变一次，于是整段对话每秒重建几十遍——后果是**用户点开的思考过程当场
+     * 被关上**（`<details open>` 随节点一起没了），滚动位置也一起归零。
+     * 委托方那句"点开思考过程就应该永远显示"，缺的正是这一层。
+     *
+     * 这也正是本仓 V-10 早就定下的纪律（已存在 key 的节点永不重建，只更新），
+     * 我在把对话搬成主干时把它漏掉了。
+     */
+    /**
+     * **贴底跟随**：人在底部就跟着新内容往下走，人往上翻了就别动他
+     * （委托方："在流式的情况下在最底部的时候应该一直往下移动，
+     *  然后不在最底部的时候就不往下移动"）。
+     *
+     * 这是 GitHub Actions / 各家日志面板的标准行为，本仓的 `keepScrollAnchored`
+     * 早就实现了它，只是**日志面在用、对话没接**——而流式恰恰全在对话里，
+     * 于是"正在写"的那一段每次都长在视野之外。
+     */
+    const scroller = host.closest(".content-area") || host;
+    keepScrollAnchored(scroller, () => {
+    patchList(host, items, {
+      key: (it) => it.key,
+      create: (it) => {
+        const node = document.createElement("div");
+        node.className = "chat-item";
+        const chatEnv = { changeCardReviewed: callbacks?.changeCardReviewed ?? null };
+        node.__sig = chatItemSig(it, chatEnv);
+        node.innerHTML = renderChatItem(it, thinkingPrefOpen(), chatEnv);
+        return node;
+      },
+      update: (node, it) => {
+        const chatEnv = { changeCardReviewed: callbacks?.changeCardReviewed ?? null };
+        const sig = chatItemSig(it, chatEnv);
+        if (node.__sig === sig) return;
+        const group = node.querySelector("details.chat-tool-group");
+        const wasOpen = Boolean(group?.open);
+        // 「本场改动」卡的展开状态同样保住：已阅会变 sig（重画），
+        // 用户点开的文件不能跟着合上
+        // （T7 起卡的结构是 div.chat-change-card > details.chat-change-card-details——
+        //   a11y 改出来的兄弟按钮结构；选择器不跟新，已阅一按整卡就合上）
+        const cardOpen = Boolean(node.querySelector("details.chat-change-card-details")?.open);
+        const changeFileOpen = new Set();
+        for (const d of node.querySelectorAll("details.chat-change-file[data-path][open]")) {
+          changeFileOpen.add(d.getAttribute("data-path"));
         }
-      }
-    },
-  });
-  });
+        node.__sig = sig;
+        // 流式那条**就地改文本**，绝不重建：它每来一个字就走一次这里，
+        // 重建等于把用户刚点开的 details 一秒关上几十遍
+        if (it.kind === "live" && updateLiveNode(node, it)) return;
+        node.innerHTML = renderChatItem(it, thinkingPrefOpen(), chatEnv);
+        if (wasOpen) {
+          const next = node.querySelector("details.chat-tool-group");
+          if (next) next.open = true;
+        }
+        if (it.kind === "changecard") {
+          const card = node.querySelector("details.chat-change-card-details");
+          if (card && cardOpen) card.open = true;
+          for (const d of node.querySelectorAll("details.chat-change-file[data-path]")) {
+            if (changeFileOpen.has(d.getAttribute("data-path"))) d.open = true;
+          }
+        }
+      },
+    });
+    });
+  }
   // 对话内产物卡的「在文件夹中显示」与「打开」（T10 画布）——与右栏同一委托
   host.__chatCallbacks = callbacks;
   if (!host.__revealBound) {
@@ -7713,8 +7736,10 @@ function patchConversation(parts, state, live, callbacks) {
       if (btn) cb.onReveal?.(btn.getAttribute("data-reveal"));
     });
   }
-  void hydrateLocalPathLinks(host, state, callbacks);
-  void hydrateArtifactCards(host, state, callbacks);
+  if (!conversationRenderer) {
+    void hydrateLocalPathLinks(host, state, callbacks);
+    void hydrateArtifactCards(host, state, callbacks);
+  }
 }
 
 function patchChildApprovalHint(parts, state, callbacks) {
@@ -7907,7 +7932,7 @@ export function updateLiveNode(node, it) {
 }
 
 /** 一条对话条目的可变部分——只有它变了才重建那一条 */
-function chatItemSig(it, env = {}) {
+export function chatItemSig(it, env = {}) {
   switch (it.kind) {
     case "live":
       return `live:text:${(it.text ?? "").length}:think:${(it.thinking ?? "").length}`;
@@ -7954,7 +7979,7 @@ const THINKING_PREF_KEY = "agent-ui-thinking-open";
 /** 主对话是否展开工具/段分界。默认关：过程进直播条与详情，终局像总结。 */
 const CHAT_PROCESS_PREF_KEY = "agent-ui-chat-show-process";
 
-function thinkingPrefOpen() {
+export function thinkingPrefOpen() {
   try {
     return localStorage.getItem(THINKING_PREF_KEY) === "1";
   } catch {
@@ -11828,6 +11853,7 @@ export function isDesignTemplatePrompt(text) {
  */
 export function renderEmptyState(_hasRuns, _opts = {}) {
   actionDockRenderer?.(null);
+  conversationRenderer?.(null, null);
   const mainEl = document.getElementById("main-area");
   if (!mainEl) return;
   const designClass = _opts.designModeActive ? " empty-state--design" : "";
