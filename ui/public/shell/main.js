@@ -1282,6 +1282,26 @@ function getFilteredRuns() {
   );
 }
 
+let sidebarRunListApi = null;
+{
+  // Phase 3 Wave 2-B：优先挂载 React 19 + CSS Modules 侧栏会话列表；未执行 ui:build 时无感回退旧版 renderRunList。
+  const runListMount = document.getElementById("run-list");
+  if (runListMount) {
+    const runListIslandsUrl = "/web/islands.js";
+    Promise.all([import(/* @vite-ignore */ runListIslandsUrl), import("/app.js")])
+      .then(([islands, appMod]) => {
+        if (typeof islands.initSidebarRunListIsland !== "function") return;
+        sidebarRunListApi = islands.initSidebarRunListIsland(runListMount, {
+          groupRunsByWorkdir: appMod.groupRunsByWorkdir,
+          runItemStateFace: appMod.runItemStateFace,
+          resolveDisplayedTitle: appMod.resolveDisplayedTitle,
+        });
+        if (sidebarRunListApi) refreshRunListView();
+      })
+      .catch(() => { /* 未构建时回退旧版 renderRunList */ });
+  }
+}
+
 function refreshRunListView() {
   if (selectedRunId) {
     const tip = conversationTipId(runs, selectedRunId);
@@ -1292,7 +1312,7 @@ function refreshRunListView() {
   }
   const filtered = getFilteredRuns();
   const metaMap = deriveRunListItems(filtered, runStates, unreadRuns);
-  renderRunList(filtered, selectedRunId, selectRun, metaMap, deleteConversation, {
+  const groupState = {
     collapsed: readCollapsedWorkdirGroups(),
     projects: availableProjects,
     onToggle: (key) => {
@@ -1300,7 +1320,22 @@ function refreshRunListView() {
       refreshRunListView();
     },
     onOpenArtifacts: (projectId) => navigateToArtifacts({ projectId }),
-  });
+  };
+  if (sidebarRunListApi) {
+    sidebarRunListApi.render({
+      runs: filtered,
+      selectedRunId,
+      metaMap,
+      collapsed: groupState.collapsed,
+      projects: groupState.projects,
+      onSelect: selectRun,
+      onDelete: deleteConversation,
+      onToggle: groupState.onToggle,
+      onOpenArtifacts: groupState.onOpenArtifacts,
+    });
+  } else {
+    renderRunList(filtered, selectedRunId, selectRun, metaMap, deleteConversation, groupState);
+  }
   if (!selectedRunId) {
     paintEmptyState();
   }

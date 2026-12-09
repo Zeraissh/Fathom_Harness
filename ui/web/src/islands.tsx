@@ -25,6 +25,11 @@ import {
   type CommandCenterLogic,
   type CommandCenterStoreState,
 } from "./islands/CommandCenterView";
+import {
+  SidebarRunList,
+  type SidebarRunListLogic,
+  type SidebarRunListState,
+} from "./islands/SidebarRunList";
 import { SettingsView } from "./islands/settings/SettingsView";
 import type {
   FetchLike,
@@ -42,6 +47,7 @@ export { CommandPalette } from "./islands/CommandPalette";
 export { NotificationsPanel } from "./islands/NotificationsPanel";
 export { SettingsView } from "./islands/settings/SettingsView";
 export { CommandCenterView } from "./islands/CommandCenterView";
+export { SidebarRunList } from "./islands/SidebarRunList";
 
 export interface AttentionBarHost {
   getStore?: () => NotificationStoreSnapshot | null;
@@ -765,6 +771,47 @@ export function initCommandCenterIsland(
       if (openBtn) openBtn.removeEventListener("click", onOpenBtnClick);
       mounted.unmount();
       container.remove();
+    },
+  };
+}
+
+export interface SidebarRunListIslandApi {
+  render(next: SidebarRunListState): void;
+  unmount(): void;
+}
+
+/**
+ * 供旧壳 `ui/public/shell/main.js` 调用的 React 19 侧栏会话列表挂载入口（Phase 3 Wave 2-B）。
+ * 复用 `app.js` 的 `groupRunsByWorkdir` / `runItemStateFace` / `resolveDisplayedTitle` 纯函数层，
+ * 并在每次渲染时同步移除挂载宿主上的 `role="listbox"`，确保无障碍树零违规。
+ */
+export function initSidebarRunListIsland(
+  mountEl: HTMLElement | null,
+  logic: SidebarRunListLogic,
+): SidebarRunListIslandApi | null {
+  if (!mountEl) return null;
+  mountEl.removeAttribute("role");
+  mountEl.removeAttribute("aria-label");
+
+  const store = createExternalStore<SidebarRunListState>({
+    runs: [],
+    selectedRunId: null,
+    metaMap: null,
+    collapsed: new Set(),
+    projects: [],
+    onSelect: () => {},
+  });
+
+  const mounted = mountIsland(mountEl, <SidebarRunList store={store} logic={logic} />);
+
+  return {
+    render(next: SidebarRunListState) {
+      mountEl.removeAttribute("role");
+      mountEl.removeAttribute("aria-label");
+      store.setSnapshot(next);
+    },
+    unmount() {
+      mounted.unmount();
     },
   };
 }

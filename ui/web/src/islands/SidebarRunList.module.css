@@ -1,0 +1,53 @@
+.empty {
+  padding: 18px 12px;
+  font-size: var(--font-xs, 12px);
+  color: var(--text-3);
+  text-align: center;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+}
+
+.groupCollapsed .items {
+  display: none;
+}
+
+.groupLabel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.groupIdentity {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+  background: transparent;
+  border: 0;
+  color: var(--text-2);
+  cursor: pointer;
+  text-align: left;
+}
+
+.groupName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.groupActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.items {
+  display: flex;
+  flex-direction: column;
+}
