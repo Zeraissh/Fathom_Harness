@@ -6106,17 +6106,36 @@ import("/features/notifications.js").then((notifications) => {
     .catch(() => { /* 通知中心与聚合条是增强项，加载失败静默降级 */ });
 }).catch(() => { /* 通知中心是增强项，加载失败静默降级 */ });
 
-// ---- 记忆面板（T5）----
+// ---- 记忆面板（T5 / Phase 3 Wave 5-A）----
 // 动态加载，失败不影响主流程。同时把「查看记忆」注册进命令面板——
 // 两个 import 命中同一个模块缓存，registerPaletteCommand 是模块级注册表。
 import("/features/memory-panel.js").then((memory) => {
-  memoryPanelApi = registerFloatingPanel(memory.initMemoryPanel({
+  const memoryHost = {
     onAnnounce: (msg) => announceStatus(msg),
     getWorkdir: () => workdirSelect?.value ?? "",
     onClose: () => { void refreshGateChip(); },
     // 浮层互斥（E13）：记忆钮的触发器是模块自己绑的，开前先关其余三块
     onOpen: () => closeOtherFloatingPanels(memoryPanelApi),
-  }));
+  };
+  // Phase 3 Wave 5-A：优先挂载 React 19 + CSS Modules 记忆面板；未执行 ui:build 时无感回退旧版。
+  const memIslandsUrl = "/web/islands.js";
+  Promise.all([
+    import(/* @vite-ignore */ memIslandsUrl),
+    import("/features/notifications.js"),
+    import("/core/markdown.js"),
+  ])
+    .then(([islands, notifMod, mdMod]) => {
+      memoryPanelApi = registerFloatingPanel(
+        islands.initMemoryPanelIsland(memoryHost, {
+          ...memory,
+          formatRelTime: notifMod.formatRelTime,
+          renderMarkdown: mdMod.renderMarkdown,
+        }),
+      );
+    })
+    .catch(() => {
+      memoryPanelApi = registerFloatingPanel(memory.initMemoryPanel(memoryHost));
+    });
   import("/features/command-palette.js").then((palette) => {
     palette.registerPaletteCommand({
       id: "view-memory",

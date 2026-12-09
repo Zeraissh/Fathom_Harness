@@ -33,6 +33,14 @@ import {
   type ChangesPanelStoreState,
 } from "./islands/ChangesPanel";
 import {
+  MemoryPanel,
+  type MemoryBoardStatus,
+  type MemoryEntry,
+  type MemoryPanelHost,
+  type MemoryPanelLogic,
+  type MemoryPanelStoreState,
+} from "./islands/MemoryPanel";
+import {
   FilePreviewPanel,
   type FilePreviewHost,
   type FilePreviewLogic,
@@ -89,6 +97,7 @@ export { FileTree } from "./islands/FileTree";
 export { WorkspaceGitChipMenu } from "./islands/WorkspaceGitChip";
 export { ArtifactsView } from "./islands/ArtifactsView";
 export { FilePreviewPanel } from "./islands/FilePreviewPanel";
+export { MemoryPanel } from "./islands/MemoryPanel";
 
 export interface AttentionBarHost {
   getStore?: () => NotificationStoreSnapshot | null;
@@ -1861,6 +1870,227 @@ export function initFilePreviewIsland(
     setExpanded,
     element: container,
     unmount() {
+      doc.removeEventListener("keydown", onDocKeyDown);
+      mounted.unmount();
+      container.remove();
+    },
+  };
+}
+
+export interface MemoryPanelIslandApi {
+  open(): void;
+  close(): void;
+  isOpen(): boolean;
+  element: HTMLElement;
+  refresh(): Promise<void>;
+  select(name: string): Promise<void>;
+  getState(): {
+    dir: string | null;
+    entries: MemoryEntry[];
+    board: MemoryBoardStatus | null;
+    listScope: "current" | "all";
+    selectedName: string | null;
+    listStatus: "loading" | "ready" | "error";
+    listError: string;
+  };
+  unmount(): void;
+}
+
+/**
+ * 供旧壳 `ui/public/shell/main.js` 调用的 React 19 记忆面板挂载入口（Phase 3 Wave 5-A）。
+ * 复用 `features/memory-panel.js` 与 `core/markdown.js` 纯函数层，并接入 `registerFloatingPanel`。
+ */
+export function initMemoryPanelIsland(
+  host: MemoryPanelHost,
+  logic: MemoryPanelLogic,
+  env: { doc?: Document; fetchFn?: FetchLike; now?: () => number } = {},
+): MemoryPanelIslandApi {
+  const doc = env.doc ?? document;
+  const fetchFn: FetchLike = env.fetchFn ?? ((input, init) => fetch(input, init));
+  const now = env.now ?? (() => Date.now());
+  const trigger = doc.getElementById("memory-btn");
+
+  const container = doc.createElement("div");
+  container.dataset.islandHost = "memory-panel";
+  doc.body.appendChild(container);
+
+  const store = createExternalStore<MemoryPanelStoreState>({
+    open: false,
+    dir: null,
+    entries: [],
+    board: null,
+    listScope: "current",
+    selectedName: null,
+    listStatus: "loading",
+    listError: "",
+    preview: { kind: "placeholder", text: logic.MEMORY_COPY.previewPlaceholder },
+    nowMs: now(),
+  });
+
+  let restoreFocusTo: HTMLElement | null = null;
+  let previewSeq = 0;
+
+  const memoryListUrl = () => {
+    const params = new URLSearchParams();
+    if (store.getSnapshot().listScope === "all") params.set("scope", "all");
+    const wd = typeof host.getWorkdir === "function" ? String(host.getWorkdir() ?? "").trim() : "";
+    if (wd) params.set("workdir", wd);
+    const q = params.toString();
+    return q ? `/api/memory?${q}` : "/api/memory";
+  };
+
+  const loadList = async (): Promise<void> => {
+    store.update((prev) => ({
+      ...prev,
+      listStatus: "loading",
+      listError: "",
+      preview: { kind: "placeholder", text: "加载中…" },
+      nowMs: now(),
+    }));
+    let response: Response;
+    try {
+      response = await fetchFn(memoryListUrl());
+    } catch {
+      store.update((prev) => ({
+        ...prev,
+        listStatus: "error",
+        listError: "记忆列表加载失败（网络错误）",
+      }));
+      return;
+    }
+    if (!response.ok) {
+      store.update((prev) => ({
+        ...prev,
+        listStatus: "error",
+        listError: logic.MEMORY_COPY.listError(response.status),
+      }));
+      return;
+    }
+    const payload = logic.normalizeMemoryList(await response.json().catch(() => null));
+    const curSel = store.getSnapshot().selectedName;
+    const stillSelected = curSel && payload.entries.some((e) => e.name === curSel) ? curSel : null;
+    store.update((prev) => ({
+      ...prev,
+      dir: payload.dir,
+      board: payload.status,
+      entries: payload.entries,
+      listStatus: "ready",
+      listError: "",
+      selectedName: stillSelected,
+      preview:
+        !stillSelected && payload.entries.length > 0
+          ? { kind: "placeholder", text: logic.MEMORY_COPY.previewPlaceholder }
+          : prev.preview,
+      nowMs: now(),
+    }));
+  };
+
+  const selectEntry = async (name: string): Promise<void> => {
+    const seq = ++previewSeq;
+    store.update((prev) => ({
+      ...prev,
+      selectedName: name,
+      preview: { kind: "placeholder", text: "加载中…" },
+    }));
+    let response: Response;
+    try {
+      response = await fetchFn(`/api/memory/${encodeURIComponent(name)}`);
+    } catch {
+      if (seq !== previewSeq) return;
+      store.update((prev) => ({
+        ...prev,
+        preview: { kind: "placeholder", text: "记忆内容加载失败（网络错误）" },
+      }));
+      return;
+    }
+    if (seq !== previewSeq) return;
+    if (!response.ok) {
+      store.update((prev) => ({
+        ...prev,
+        preview: { kind: "placeholder", text: logic.MEMORY_COPY.previewError(response.status) },
+      }));
+      return;
+    }
+    const file = logic.normalizeMemoryFile(await response.json().catch(() => null));
+    if (!file) {
+      store.update((prev) => ({
+        ...prev,
+        preview: { kind: "placeholder", text: "记忆内容加载失败（响应格式异常）" },
+      }));
+      return;
+    }
+    store.update((prev) => ({ ...prev, preview: { kind: "file", file } }));
+  };
+
+  const openPanel = () => {
+    if (store.getSnapshot().open) return;
+    host.onOpen?.();
+    restoreFocusTo = doc.activeElement as HTMLElement | null;
+    trigger?.setAttribute("aria-expanded", "true");
+    store.update((prev) => ({ ...prev, open: true }));
+    void loadList();
+    host.onAnnounce?.("记忆面板已打开");
+  };
+
+  const closePanel = () => {
+    if (!store.getSnapshot().open) return;
+    store.update((prev) => ({ ...prev, open: false }));
+    trigger?.setAttribute("aria-expanded", "false");
+    if (restoreFocusTo && typeof restoreFocusTo.focus === "function") restoreFocusTo.focus();
+    restoreFocusTo = null;
+    host.onClose?.();
+  };
+
+  const onTriggerClick = () => {
+    if (store.getSnapshot().open) closePanel();
+    else openPanel();
+  };
+  const onDocKeyDown = (event: KeyboardEvent) => {
+    if (event.key === "Escape" && store.getSnapshot().open) {
+      event.preventDefault();
+      closePanel();
+    }
+  };
+
+  trigger?.addEventListener("click", onTriggerClick);
+  doc.addEventListener("keydown", onDocKeyDown);
+
+  const mounted = mountIsland(
+    container,
+    <MemoryPanel
+      store={store}
+      logic={logic}
+      onClose={closePanel}
+      onRefresh={() => void loadList()}
+      onChangeScope={(scope) => {
+        store.update((prev) => ({ ...prev, listScope: scope }));
+        void loadList();
+      }}
+      onSelectEntry={(name) => void selectEntry(name)}
+    />,
+  );
+
+  return {
+    open: openPanel,
+    close: closePanel,
+    isOpen: () => store.getSnapshot().open,
+    element: container,
+    refresh: loadList,
+    select: selectEntry,
+    getState() {
+      const s = store.getSnapshot();
+      return {
+        dir: s.dir,
+        entries: s.entries,
+        board: s.board,
+        listScope: s.listScope,
+        selectedName: s.selectedName,
+        listStatus: s.listStatus,
+        listError: s.listError,
+      };
+    },
+    unmount() {
+      trigger?.removeEventListener("click", onTriggerClick);
       doc.removeEventListener("keydown", onDocKeyDown);
       mounted.unmount();
       container.remove();
