@@ -1,0 +1,31 @@
+.head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.empty,
+.notice {
+  margin: 0;
+  font-size: var(--font-xs, 12px);
+  color: var(--text-3);
+}
+
+.error {
+  margin: 0;
+  font-size: var(--font-xs, 12px);
+  color: var(--status-bad);
+}

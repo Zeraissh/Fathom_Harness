@@ -33,6 +33,13 @@ import {
   type ChangesPanelStoreState,
 } from "./islands/ChangesPanel";
 import {
+  FileTree,
+  type FileTreeHost,
+  type FileTreeLevelCache,
+  type FileTreeLogic,
+  type FileTreeStoreState,
+} from "./islands/FileTree";
+import {
   SidebarRunList,
   type SidebarRunListLogic,
   type SidebarRunListState,
@@ -56,6 +63,7 @@ export { SettingsView } from "./islands/settings/SettingsView";
 export { CommandCenterView } from "./islands/CommandCenterView";
 export { SidebarRunList } from "./islands/SidebarRunList";
 export { ChangesPanel } from "./islands/ChangesPanel";
+export { FileTree } from "./islands/FileTree";
 
 export interface AttentionBarHost {
   getStore?: () => NotificationStoreSnapshot | null;
@@ -1061,6 +1069,226 @@ export function initChangesPanelIsland(
     unmount() {
       mounted.unmount();
       container.remove();
+    },
+  };
+}
+
+export interface FileTreeIslandApi {
+  reload(): Promise<void>;
+  expand(relative: string): Promise<void>;
+  setCollapsed(next: boolean): boolean;
+  isCollapsed(): boolean;
+  element: HTMLElement;
+  unmount(): void;
+}
+
+/**
+ * 供旧壳 `ui/public/shell/main.js` 调用的 React 19 工作区文件树挂载入口（Phase 3 Wave 3-B）。
+ * 复用 `features/file-tree.js` 全部纯函数层（噪音目录降噪折叠、展开态跨会话记忆、目录切换竞态保护）。
+ */
+export function initFileTreeIsland(
+  host: FileTreeHost,
+  logic: FileTreeLogic,
+  env: {
+    doc?: Document;
+    win?: Window;
+    fetch?: FetchLike | null;
+    storage?: Storage | null;
+    collapsed?: boolean;
+  } = {},
+): FileTreeIslandApi | null {
+  const mount = host.mount;
+  if (!mount) return null;
+
+  const win = env.win ?? (mount.ownerDocument?.defaultView ?? window);
+  const fetchImpl: FetchLike | null =
+    env.fetch !== undefined
+      ? env.fetch
+      : typeof fetch === "function"
+        ? (fetch.bind(globalThis) as FetchLike)
+        : null;
+  const storage = env.storage !== undefined ? env.storage : safeLocalStorage(win);
+
+  mount.classList.add("files-rail", "workspace-file-tree");
+
+  const cache = new Map<string, FileTreeLevelCache>();
+  const loading = new Set<string>();
+  const expandedGroups = new Set<string>();
+  let expanded = new Set<string>();
+  let lastWorkdir = "";
+  let rootError = "";
+  let loadToken = 0;
+  let collapsed =
+    env.collapsed !== undefined ? Boolean(env.collapsed) : logic.readFilesRailCollapsed(storage);
+
+  const workdirNow = () => String(host.getWorkdir?.() ?? "").trim();
+
+  const persistExpanded = () => {
+    logic.writeTreeExpanded(storage, workdirNow(), [...expanded]);
+  };
+
+  const syncCollapsedClass = () => {
+    mount.classList.toggle("files-rail--collapsed", collapsed);
+  };
+  syncCollapsedClass();
+
+  const buildSnapshot = (rev: number): FileTreeStoreState => ({
+    workdir: workdirNow(),
+    contextReady: host.isContextReady?.() !== false,
+    collapsed,
+    rootError,
+    cache: new Map(cache),
+    loading: new Set(loading),
+    expanded: new Set(expanded),
+    expandedGroups: new Set(expandedGroups),
+    revision: rev,
+  });
+
+  const store = createExternalStore<FileTreeStoreState>(buildSnapshot(0));
+
+  const notifyAndSync = () => {
+    const wd = workdirNow();
+    store.update((prev) => buildSnapshot(prev.revision + 1));
+    if (!wd || rootError) {
+      host.onEntriesChanged?.(null);
+    } else {
+      const rootCache = cache.get("");
+      host.onEntriesChanged?.(rootCache ? rootCache.entries.length : null);
+      // Kick lazy fetch for persisted expanded dirs whose cache isn't loaded yet
+      if (rootCache) {
+        for (const rel of expanded) {
+          if (rel && !cache.has(rel) && !loading.has(rel)) {
+            void loadDir(rel);
+          }
+        }
+      }
+    }
+  };
+
+  const loadDir = async (dir: string) => {
+    const wd = workdirNow();
+    const key = String(dir ?? "").replace(/\\/g, "/");
+    if (key !== "" && loading.has(key)) return;
+    if (!wd || !fetchImpl) {
+      if (key === "") {
+        rootError = "";
+        notifyAndSync();
+      }
+      return;
+    }
+    const token = ++loadToken;
+    loading.add(key);
+    if (key === "") {
+      rootError = "";
+      notifyAndSync();
+    }
+    try {
+      const res = await fetchImpl(logic.buildWorkspaceTreeUrl(wd, key));
+      if (workdirNow() !== wd) return;
+      if (token !== loadToken && key === "") return;
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        const message = logic.humanizeTreeFailure(res.status, body?.error);
+        if (key === "") rootError = message;
+        else cache.set(key, { entries: [], notices: [{ notice: message, relative: key }] });
+        return;
+      }
+      const parsed = await res.json().catch(() => null);
+      cache.set(key, logic.splitTreeEntries(parsed?.files));
+      if (key === "") rootError = "";
+    } catch {
+      const message = logic.FILE_TREE_COPY.network;
+      if (key === "") rootError = message;
+      else cache.set(key, { entries: [], notices: [{ notice: message, relative: key }] });
+    } finally {
+      loading.delete(key);
+      notifyAndSync();
+    }
+  };
+
+  const toggleDir = async (relative: string) => {
+    const key = String(relative ?? "").replace(/\\/g, "/");
+    if (!key) return;
+    if (expanded.has(key)) {
+      expanded.delete(key);
+      persistExpanded();
+      notifyAndSync();
+      return;
+    }
+    expanded.add(key);
+    persistExpanded();
+    if (!cache.has(key)) await loadDir(key);
+    else notifyAndSync();
+  };
+
+  const setCollapsed = (next: boolean) => {
+    const target = Boolean(next);
+    if (collapsed !== target) {
+      collapsed = target;
+      logic.writeFilesRailCollapsed(storage, collapsed);
+    }
+    syncCollapsedClass();
+    store.update((prev) => buildSnapshot(prev.revision + 1));
+    return collapsed;
+  };
+
+  const expandTopLevel = async () => {
+    const root = cache.get("");
+    if (!root) return;
+    const dirs = root.entries.filter((e) => e.kind === "directory");
+    for (const d of dirs) expanded.add(d.relative);
+    persistExpanded();
+    notifyAndSync();
+    await Promise.all(dirs.map((d) => (cache.has(d.relative) ? null : loadDir(d.relative))));
+  };
+
+  const collapseAll = () => {
+    expanded = new Set();
+    expandedGroups.clear();
+    persistExpanded();
+    notifyAndSync();
+  };
+
+  const toggleGroup = (gKey: string) => {
+    if (expandedGroups.has(gKey)) expandedGroups.delete(gKey);
+    else expandedGroups.add(gKey);
+    notifyAndSync();
+  };
+
+  const reload = async () => {
+    const wd = workdirNow();
+    if (wd !== lastWorkdir) {
+      cache.clear();
+      expanded = new Set(logic.readTreeExpanded(storage)[wd] ?? []);
+      lastWorkdir = wd;
+    }
+    rootError = "";
+    cache.delete("");
+    await loadDir("");
+  };
+
+  const mounted = mountIsland(
+    mount,
+    <FileTree
+      store={store}
+      host={host}
+      logic={logic}
+      onToggleCollapsed={() => setCollapsed(!collapsed)}
+      onExpandTopLevel={() => void expandTopLevel()}
+      onCollapseAll={collapseAll}
+      onToggleDir={(rel) => void toggleDir(rel)}
+      onToggleGroup={toggleGroup}
+    />,
+  );
+
+  return {
+    reload,
+    expand: toggleDir,
+    setCollapsed,
+    isCollapsed: () => collapsed,
+    element: mount,
+    unmount() {
+      mounted.unmount();
     },
   };
 }

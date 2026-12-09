@@ -5390,7 +5390,7 @@ import("/features/command-palette.js").then((palette) => {
 try {
   const fileTreeMount = document.getElementById("workspace-file-tree");
   if (fileTreeMount) {
-    fileTreeApi = initFileTree({
+    const fileTreeHost = {
       mount: fileTreeMount,
       getWorkdir: () => currentWorkdir(),
       isContextReady: () => harnessSettled,
@@ -5413,8 +5413,18 @@ try {
       },
       onCite: (path, kind) => insertWorkspaceFileMention(path, kind),
       onAnnounce: (msg) => announceStatus(msg),
-    });
-    refreshWorkdirDependents();
+    };
+    // Phase 3 Wave 3-B：优先挂载 React 19 + CSS Modules 工作区文件树；未执行 ui:build 时无感回退旧版。
+    const fileTreeIslandsUrl = "/web/islands.js";
+    Promise.all([import(/* @vite-ignore */ fileTreeIslandsUrl), import("/features/file-tree.js")])
+      .then(([islands, ftMod]) => {
+        fileTreeApi = islands.initFileTreeIsland(fileTreeHost, ftMod);
+        refreshWorkdirDependents();
+      })
+      .catch(() => {
+        fileTreeApi = initFileTree(fileTreeHost);
+        refreshWorkdirDependents();
+      });
   }
 } catch { /* 文件树是增强项，初始化失败静默降级 */ }
 
