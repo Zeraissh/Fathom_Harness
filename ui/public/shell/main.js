@@ -6076,11 +6076,11 @@ import("/features/global-search.js").then((search) => {
   }).catch(() => { /* 命令面板注册失败不影响搜索本体 */ });
 }).catch(() => { /* 全局搜索是增强项，加载失败静默降级 */ });
 
-// ---- 设置中心（T7）----
+// ---- 设置中心（T7 / Phase 3 Wave 1-C）----
 // 模块是静态 import（composer 默认值启动就要读它），初始化失败不挡主流程。
 // 回调全部委托给本控制器已有函数，模块不反向 import 这里，保持单向依赖。
 try {
-  settingsApi = initSettingsView({
+  const settingsHost = {
     getTheme: () => currentTheme(),
     onSelectTheme: (theme) => applyTheme(theme),
     getHarnessSnapshot: () => harnessSnapshot,
@@ -6108,7 +6108,34 @@ try {
     onReadingModeChange: () => readingModeApi?.syncFromStorage(),
     onAnnounce: (msg) => announceStatus(msg),
     fetchUsage: () => fetchUsageReport(),
-  });
+  };
+
+  // Phase 3 Wave 1-C：优先挂载 React 19 + CSS Modules 设置中心；未执行 ui:build 时无感回退旧版。
+  const settingsIslandsUrl = "/web/islands.js";
+  Promise.all([
+    import(/* @vite-ignore */ settingsIslandsUrl),
+    import("/features/settings.js"),
+    import("/features/reading-mode.js"),
+    import("/features/notifications.js"),
+    import("/features/humanize-error.js"),
+    import("/features/usage.js"),
+  ])
+    .then(([islands, settingsMod, readingModeMod, notifMod, errorMod, usageMod]) => {
+      const settingsLogic = {
+        ...settingsMod,
+        ...readingModeMod,
+        persistPromptChoice: notifMod.persistPromptChoice,
+        humanizeHttpFailure: errorMod.humanizeHttpFailure,
+        attachUsagePanel: usageMod.attachUsagePanel,
+      };
+      settingsApi = islands.initSettingsViewIsland(settingsHost, settingsLogic);
+      if (isSettingsRoute(location.hash)) settingsApi.open();
+    })
+    .catch(() => {
+      settingsApi = initSettingsView(settingsHost);
+      if (isSettingsRoute(location.hash)) settingsApi.open();
+    });
+
   import("/features/command-palette.js").then((palette) => {
     palette.registerPaletteCommand({
       id: "open-settings",

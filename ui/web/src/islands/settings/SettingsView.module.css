@@ -1,0 +1,595 @@
+.view {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  background: var(--surface-0);
+  color: var(--text-1);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.view[hidden] {
+  display: none;
+}
+
+.shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md, 12px);
+  padding: var(--space-md, 12px) var(--space-lg, 18px);
+  border-bottom: 1px solid var(--border-1);
+  background: var(--surface-1);
+  flex-shrink: 0;
+}
+
+.backBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--font-lg, 16px);
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.body {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.nav {
+  border-right: 1px solid var(--border-1);
+  padding: var(--space-md, 12px);
+  overflow-y: auto;
+  background: var(--surface-1);
+}
+
+.navList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.navBtn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md, 8px);
+  background: transparent;
+  color: var(--text-2);
+  font-size: var(--font-sm, 13px);
+  text-align: left;
+  cursor: pointer;
+}
+
+.navBtn:hover {
+  background: var(--surface-2);
+  color: var(--text-1);
+}
+
+.navBtn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.content {
+  padding: var(--space-lg, 20px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg, 20px);
+  min-width: 0;
+}
+
+.card {
+  background: var(--surface-1);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-lg, 12px);
+  padding: var(--space-lg, 18px);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md, 12px);
+  max-width: 820px;
+}
+
+.card:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.cardTitle {
+  margin: 0;
+  font-size: var(--font-md, 15px);
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.cardNote {
+  margin: 0;
+  font-size: var(--font-sm, 13px);
+  color: var(--text-2);
+  line-height: 1.5;
+}
+
+.subhead {
+  margin: 6px 0 0;
+  font-size: var(--font-sm, 13px);
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fieldInline {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md, 12px);
+}
+
+.fieldCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fieldHint {
+  margin: 0;
+  font-size: var(--font-xs, 12px);
+  color: var(--text-3);
+  line-height: 1.45;
+}
+
+.statusError {
+  color: var(--status-bad);
+}
+
+.themeGrid {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+}
+
+.themeOption {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-md, 8px);
+  background: var(--surface-0);
+  cursor: pointer;
+  position: relative;
+}
+
+.themeOption:hover {
+  border-color: var(--border-2);
+}
+
+.themeOptionChecked {
+  border-color: var(--accent);
+  background: var(--surface-2);
+}
+
+.themeOption input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.themeCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.themeCopy strong {
+  font-size: var(--font-sm, 13px);
+  color: var(--text-1);
+}
+
+.themeCopy small {
+  font-size: var(--font-xs, 12px);
+  color: var(--text-3);
+}
+
+.readingMode {
+  border: 0;
+  margin: 4px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+}
+
+.readingLegend {
+  font-size: var(--font-sm, 13px);
+  font-weight: 600;
+  color: var(--text-1);
+  margin-bottom: 6px;
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--font-sm, 13px);
+  font-weight: 500;
+  color: var(--text-1);
+  cursor: pointer;
+}
+
+.vendorGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 10px;
+}
+
+.vendorCard {
+  background: var(--surface-0);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-md, 8px);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vendorCardHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.vendorCardDesc {
+  margin: 0;
+  font-size: var(--font-xs, 12px);
+  color: var(--text-2);
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  border: 1px solid var(--border-1);
+  width: fit-content;
+}
+
+.badgeOk {
+  color: var(--status-ok, var(--accent));
+  border-color: var(--status-ok, var(--accent));
+}
+
+.modelsList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.modelRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-md, 8px);
+  background: var(--surface-0);
+}
+
+.modelCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.modelCopy strong {
+  font-size: var(--font-sm, 13px);
+  color: var(--text-1);
+  overflow-wrap: anywhere;
+}
+
+.modelCopy small {
+  font-size: var(--font-xs, 12px);
+  color: var(--text-3);
+  word-break: break-all;
+}
+
+.modelActions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.modelForm {
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-md, 8px);
+  padding: 14px;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--surface-0);
+}
+
+.modelFormLegend {
+  padding: 0 6px;
+  font-size: var(--font-sm, 13px);
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 7px 10px;
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-sm, 6px);
+  background: var(--surface-0);
+  color: var(--text-1);
+  font-size: var(--font-sm, 13px);
+}
+
+.input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.actionsRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.roleCurrent {
+  margin: 0;
+  font-size: var(--font-xs, 12px);
+  color: var(--text-2);
+}
+
+.mcpGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.mcpCard {
+  background: var(--surface-0);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-md, 8px);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mcpCardHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mcpCustom {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 120px auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.mcpManual {
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-md, 8px);
+  padding: 10px 12px;
+  background: var(--surface-0);
+}
+
+.mcpManual summary {
+  cursor: pointer;
+  font-size: var(--font-sm, 13px);
+  color: var(--text-1);
+}
+
+.mcpManualBody {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.packCard {
+  background: var(--surface-0);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-md, 8px);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: var(--font-sm, 13px);
+}
+
+.shortcutList,
+.aboutList {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.shortcutRow,
+.aboutRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border-1);
+  font-size: var(--font-sm, 13px);
+}
+
+.shortcutRow dt,
+.aboutRow dt {
+  color: var(--text-2);
+}
+
+.shortcutRow dd,
+.aboutRow dd {
+  margin: 0;
+  color: var(--text-1);
+  text-align: right;
+  word-break: break-all;
+}
+
+.priceBox {
+  background: var(--surface-0);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-md, 8px);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.priceList {
+  margin: 0;
+  padding-left: 18px;
+  font-size: var(--font-xs, 12px);
+  color: var(--text-2);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* Pure React ThemedSelect — zero native popup white-flash in dark themes */
+.selectWrap {
+  position: relative;
+  width: 100%;
+}
+
+.selectTrigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-sm, 6px);
+  background: var(--surface-0);
+  color: var(--text-1);
+  font-size: var(--font-sm, 13px);
+  text-align: left;
+  cursor: pointer;
+}
+
+.selectTrigger:hover {
+  border-color: var(--border-2);
+}
+
+.selectTrigger:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.selectMenu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 40;
+  max-height: 240px;
+  overflow-y: auto;
+  background: var(--surface-0);
+  color: var(--text-1);
+  border: 1px solid var(--border-2, var(--border-1));
+  border-radius: var(--radius-md, 8px);
+  box-shadow: var(--shadow-md, 0 8px 24px rgba(0, 0, 0, 0.2));
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.selectOption {
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--radius-sm, 6px);
+  background: transparent;
+  color: var(--text-1);
+  font-size: var(--font-sm, 13px);
+  text-align: left;
+  cursor: pointer;
+}
+
+.selectOption:hover,
+.selectOptionActive {
+  background: var(--surface-2);
+}
+
+.selectOptionSelected {
+  font-weight: 600;
+  color: var(--accent);
+}
+
+@media (max-width: 900px) {
+  .body {
+    grid-template-columns: 1fr;
+  }
+
+  .nav {
+    border-right: 0;
+    border-bottom: 1px solid var(--border-1);
+    padding: 8px 12px;
+  }
+
+  .navList {
+    flex-direction: row;
+    overflow-x: auto;
+    gap: 6px;
+  }
+
+  .navBtn {
+    width: auto;
+    white-space: nowrap;
+  }
+
+  .mcpCustom {
+    grid-template-columns: 1fr;
+  }
+}

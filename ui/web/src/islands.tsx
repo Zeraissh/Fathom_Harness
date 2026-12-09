@@ -19,12 +19,22 @@ import {
   type NotifItemRecord,
   type NotificationsViewState,
 } from "./islands/NotificationsPanel";
+import { SettingsView } from "./islands/settings/SettingsView";
+import type {
+  FetchLike,
+  SettingsData,
+  SettingsEnv,
+  SettingsHost,
+  SettingsLogic,
+  SettingsStoreState,
+} from "./islands/settings/types";
 
 export { createExternalStore, useExternalStore } from "./bridge/store";
 export { mountIsland } from "./bridge/mountIsland";
 export { AttentionBar, ATTENTION_KIND_ICONS } from "./islands/AttentionBar";
 export { CommandPalette } from "./islands/CommandPalette";
 export { NotificationsPanel } from "./islands/NotificationsPanel";
+export { SettingsView } from "./islands/settings/SettingsView";
 
 export interface AttentionBarHost {
   getStore?: () => NotificationStoreSnapshot | null;
@@ -478,6 +488,152 @@ export function initNotificationsIsland(
     unmount() {
       bell?.removeEventListener("click", onBellClick);
       doc.removeEventListener("keydown", onDocKeyDown);
+      mounted.unmount();
+      container.remove();
+    },
+  };
+}
+
+export interface SettingsViewIslandApi {
+  open(sectionId?: string): void;
+  close(): void;
+  isOpen(): boolean;
+  element: HTMLElement;
+  refresh(): void;
+  getSettings(): SettingsData;
+  unmount(): void;
+}
+
+/**
+ * 供旧壳 `ui/public/shell/main.js` 调用的 React 19 设置中心挂载入口（Phase 3 Wave 1-C）。
+ * 与旧版 `features/settings.js` 的 `initSettingsView` 保持一致的生命周期与状态契约。
+ */
+export function initSettingsViewIsland(
+  host: SettingsHost,
+  logic: SettingsLogic,
+  env: SettingsEnv = {},
+): SettingsViewIslandApi {
+  const doc = env.doc ?? document;
+  const win = env.win ?? (doc.defaultView ?? window);
+  const storage = env.storage !== undefined ? env.storage : safeLocalStorage(win);
+  const winNotif = (win as Window & { Notification?: typeof Notification }).Notification;
+  const NotificationCtor =
+    env.Notification !== undefined
+      ? env.Notification
+      : typeof winNotif === "function"
+        ? winNotif
+        : null;
+  const fetcher: FetchLike | null =
+    env.fetchImpl !== undefined
+      ? env.fetchImpl
+      : typeof fetch === "function"
+        ? (fetch.bind(globalThis) as FetchLike)
+        : null;
+
+  const container = doc.createElement("div");
+  container.dataset.islandHost = "settings";
+  (doc.getElementById("main-panel") ?? doc.body).appendChild(container);
+
+  const initialSettings = logic.loadSettings(storage);
+  const store = createExternalStore<SettingsStoreState>({
+    open: false,
+    focusSectionId: null,
+    revision: 0,
+    settings: initialSettings,
+  });
+
+  let restoreFocusTo: HTMLElement | null = null;
+  let flushDirtyModels: (() => void) | null = null;
+
+  const applyBadgePref = (s: SettingsData) => {
+    doc.body?.classList?.toggle("settings-badge-off", !logic.badgeEnabled(s));
+  };
+  applyBadgePref(initialSettings);
+
+  const persistSettings = (next: SettingsData) => {
+    logic.saveSettings(storage, next);
+    store.update((prev) => ({ ...prev, settings: next }));
+  };
+
+  const openView = (sectionId?: string) => {
+    const prev = store.getSnapshot();
+    if (prev.open) {
+      store.update((cur) => ({
+        ...cur,
+        focusSectionId: sectionId ?? null,
+        revision: cur.revision + 1,
+      }));
+      return;
+    }
+    restoreFocusTo = doc.activeElement as HTMLElement | null;
+    const latest = logic.loadSettings(storage);
+    applyBadgePref(latest);
+    store.update((cur) => ({
+      open: true,
+      focusSectionId: sectionId ?? null,
+      revision: cur.revision + 1,
+      settings: latest,
+    }));
+    host.onAnnounce?.("设置已打开");
+  };
+
+  const closeView = () => {
+    if (!store.getSnapshot().open) return;
+    flushDirtyModels?.();
+    store.update((cur) => ({ ...cur, open: false, focusSectionId: null }));
+    if (
+      restoreFocusTo &&
+      typeof restoreFocusTo.focus === "function" &&
+      doc.contains?.(restoreFocusTo) !== false
+    ) {
+      restoreFocusTo.focus();
+    }
+    restoreFocusTo = null;
+  };
+
+  const refresh = () => {
+    const latest = logic.loadSettings(storage);
+    applyBadgePref(latest);
+    store.update((cur) => ({
+      ...cur,
+      settings: latest,
+      revision: cur.revision + 1,
+    }));
+  };
+
+  const openBtn = doc.getElementById("settings-open-btn");
+  const onOpenBtnClick = () => host.onOpenSettings?.();
+  if (openBtn) {
+    openBtn.addEventListener("click", onOpenBtnClick);
+  }
+
+  const mounted = mountIsland(
+    container,
+    <SettingsView
+      store={store}
+      host={host}
+      logic={logic}
+      doc={doc}
+      win={win}
+      storage={storage}
+      NotificationCtor={NotificationCtor}
+      fetcher={fetcher}
+      onPersistSettings={persistSettings}
+      onRegisterFlush={(fn) => {
+        flushDirtyModels = fn;
+      }}
+    />,
+  );
+
+  return {
+    open: openView,
+    close: closeView,
+    isOpen: () => store.getSnapshot().open,
+    element: container,
+    refresh,
+    getSettings: () => store.getSnapshot().settings,
+    unmount() {
+      if (openBtn) openBtn.removeEventListener("click", onOpenBtnClick);
       mounted.unmount();
       container.remove();
     },
