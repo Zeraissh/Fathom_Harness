@@ -19,6 +19,12 @@ import {
   type NotifItemRecord,
   type NotificationsViewState,
 } from "./islands/NotificationsPanel";
+import {
+  CommandCenterView,
+  type CommandCenterHost,
+  type CommandCenterLogic,
+  type CommandCenterStoreState,
+} from "./islands/CommandCenterView";
 import { SettingsView } from "./islands/settings/SettingsView";
 import type {
   FetchLike,
@@ -35,6 +41,7 @@ export { AttentionBar, ATTENTION_KIND_ICONS } from "./islands/AttentionBar";
 export { CommandPalette } from "./islands/CommandPalette";
 export { NotificationsPanel } from "./islands/NotificationsPanel";
 export { SettingsView } from "./islands/settings/SettingsView";
+export { CommandCenterView } from "./islands/CommandCenterView";
 
 export interface AttentionBarHost {
   getStore?: () => NotificationStoreSnapshot | null;
@@ -633,6 +640,128 @@ export function initSettingsViewIsland(
     refresh,
     getSettings: () => store.getSnapshot().settings,
     unmount() {
+      if (openBtn) openBtn.removeEventListener("click", onOpenBtnClick);
+      mounted.unmount();
+      container.remove();
+    },
+  };
+}
+
+export interface CommandCenterIslandApi {
+  open(): void;
+  close(): void;
+  isOpen(): boolean;
+  element: HTMLElement;
+  refresh(): void;
+  unmount(): void;
+}
+
+/**
+ * 供旧壳 `ui/public/shell/main.js` 调用的 React 19 运行指挥中心挂载入口（Phase 3 Wave 2-A）。
+ * 复用 `features/command-center.js` 纯函数层，与旧版 `initCommandCenterView` 契约完全一致。
+ */
+export function initCommandCenterIsland(
+  host: CommandCenterHost,
+  logic: CommandCenterLogic,
+  env: { doc?: Document; win?: Window; now?: () => number; tickMs?: number } = {},
+): CommandCenterIslandApi {
+  const doc = env.doc ?? document;
+  const win = env.win ?? (doc.defaultView ?? window);
+  const now = env.now ?? (() => Date.now());
+  const tickMs = env.tickMs ?? logic.DEFAULT_TICK_MS ?? 10_000;
+
+  const container = doc.createElement("div");
+  container.dataset.islandHost = "command-center";
+  (doc.getElementById("main-panel") ?? doc.body).appendChild(container);
+
+  const computeSpend = (nowMs: number) =>
+    logic.deriveSpendFace({
+      usage: host.getUsageReport?.() ?? null,
+      runCost: host.getSelectedRunCost?.() ?? null,
+      now: nowMs,
+    });
+
+  const computeSnapshot = (open: boolean): CommandCenterStoreState => {
+    const nowMs = now();
+    const model = logic.deriveBoardModel({
+      runs: host.getRuns?.() ?? [],
+      getState: (runId) => host.getRunState?.(runId) ?? null,
+      decisionItems: host.getDecisionItems?.() ?? [],
+      now: nowMs,
+    });
+    const spend = computeSpend(nowMs);
+    logic.paintHomeSpend(doc.getElementById("home-spend"), spend);
+    return { open, model, spend, nowMs };
+  };
+
+  const store = createExternalStore<CommandCenterStoreState>(computeSnapshot(false));
+  let restoreFocusTo: HTMLElement | null = null;
+  let timer: number | null = null;
+
+  const startTicker = () => {
+    if (timer !== null || tickMs <= 0 || typeof win.setInterval !== "function") return;
+    timer = win.setInterval(() => {
+      if (store.getSnapshot().open) {
+        store.setSnapshot(computeSnapshot(true));
+      }
+    }, tickMs);
+  };
+
+  const stopTicker = () => {
+    if (timer === null) return;
+    win.clearInterval?.(timer);
+    timer = null;
+  };
+
+  const openView = () => {
+    if (store.getSnapshot().open) return;
+    restoreFocusTo = doc.activeElement as HTMLElement | null;
+    store.setSnapshot(computeSnapshot(true));
+    startTicker();
+    host.onAnnounce?.("指挥中心已打开");
+  };
+
+  const closeView = () => {
+    if (!store.getSnapshot().open) return;
+    stopTicker();
+    store.update((prev) => ({ ...prev, open: false }));
+    if (
+      restoreFocusTo &&
+      typeof restoreFocusTo.focus === "function" &&
+      doc.contains?.(restoreFocusTo) !== false
+    ) {
+      restoreFocusTo.focus();
+    }
+    restoreFocusTo = null;
+  };
+
+  const refresh = () => {
+    if (store.getSnapshot().open) {
+      store.setSnapshot(computeSnapshot(true));
+    } else {
+      logic.paintHomeSpend(doc.getElementById("home-spend"), computeSpend(now()));
+    }
+  };
+
+  const openBtn = doc.getElementById("board-open-btn");
+  const onOpenBtnClick = () => host.onOpenBoard?.();
+  if (openBtn) {
+    openBtn.addEventListener("click", onOpenBtnClick);
+  }
+
+  const mounted = mountIsland(
+    container,
+    <CommandCenterView store={store} host={host} logic={logic} />,
+  );
+
+  return {
+    open: openView,
+    close: closeView,
+    isOpen: () => store.getSnapshot().open,
+    element: container,
+    refresh,
+    unmount() {
+      stopTicker();
       if (openBtn) openBtn.removeEventListener("click", onOpenBtnClick);
       mounted.unmount();
       container.remove();

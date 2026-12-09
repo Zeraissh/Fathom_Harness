@@ -6246,12 +6246,12 @@ try {
   }).catch(() => { /* 命令面板注册失败不影响定时任务本体 */ });
 } catch { /* 定时任务是增强项，初始化失败静默降级 */ }
 
-// ---- 指挥中心（T11）----
+// ---- 指挥中心（T11 / Phase 3 Wave 2-A）----
 // 与设置中心同一条纪律：静态 import（路由判定启动就要用 isCommandCenterRoute），
 // 回调全部委托给本控制器已有函数，模块不反向 import 这里，保持单向依赖。
 // 待决数据直读通知中心 store（getStore），不建第二份账本。
 try {
-  boardApi = initCommandCenterView({
+  const boardHost = {
     getRuns: () => runs,
     getRunState: (runId) => runStates.get(runId) ?? null,
     getDecisionItems: () => notificationsApi?.getStore?.()?.items ?? [],
@@ -6270,7 +6270,29 @@ try {
     onStopRun: (runId) => { void stopRun(runId); },
     onNewChat: () => newChatBtn?.click(),
     onAnnounce: (msg) => announceStatus(msg),
-  });
+  };
+
+  // Phase 3 Wave 2-A：优先挂载 React 19 + CSS Modules 指挥中心；未执行 ui:build 时无感回退旧版。
+  const boardIslandsUrl = "/web/islands.js";
+  Promise.all([
+    import(/* @vite-ignore */ boardIslandsUrl),
+    import("/features/command-center.js"),
+    import("/features/notifications.js"),
+  ])
+    .then(([islands, ccMod, notifMod]) => {
+      boardApi = islands.initCommandCenterIsland(boardHost, {
+        ...ccMod,
+        formatRelTime: notifMod.formatRelTime,
+      });
+      if (isCommandCenterRoute(location.hash)) boardApi.open();
+      else boardApi.refresh();
+    })
+    .catch(() => {
+      boardApi = initCommandCenterView(boardHost);
+      if (isCommandCenterRoute(location.hash)) boardApi.open();
+      else boardApi.refresh();
+    });
+
   document.getElementById("home-spend")?.addEventListener("click", () => {
     navigateToSettings();
     settingsApi?.open("settings-usage");
