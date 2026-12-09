@@ -5323,7 +5323,7 @@ if (workdirSelect) {
     }
     const gitChip = document.getElementById("workspace-git-chip");
     if (gitChip) {
-      workspaceGitChipApi = initWorkspaceGitChip(gitChip, {
+      const gitChipHost = {
         getWorkdir: () => {
           const info = selectedRunId ? runs.find((r) => r.runId === selectedRunId) : null;
           if (info?.workdir) return info.workdir;
@@ -5332,10 +5332,30 @@ if (workdirSelect) {
         },
         getMcp: () => harnessSnapshot?.mcp ?? null,
         onAnnounce: (msg) => announceStatus(msg),
-      });
-      void workspaceGitChipApi?.refresh()?.then(() => refreshGithubPrReady().then(() => {
-        if (mainPanel.classList.contains("is-welcome")) paintEmptyState();
-      }));
+      };
+      const refreshAfterGitInit = () => {
+        void workspaceGitChipApi?.refresh()?.then(() => refreshGithubPrReady().then(() => {
+          if (mainPanel.classList.contains("is-welcome")) paintEmptyState();
+        }));
+      };
+      // Phase 3 Wave 3-C：优先挂载 React 19 + CSS Modules 分支/PR 芯片；未执行 ui:build 时无感回退旧版。
+      const gitIslandsUrl = "/web/islands.js";
+      Promise.all([
+        import(/* @vite-ignore */ gitIslandsUrl),
+        import("/features/workspace-git.js"),
+        import("/features/github-pr.js"),
+      ])
+        .then(([islands, gitMod, prMod]) => {
+          workspaceGitChipApi = islands.initWorkspaceGitChipIsland(gitChip, gitChipHost, {
+            ...gitMod,
+            ...prMod,
+          });
+          refreshAfterGitInit();
+        })
+        .catch(() => {
+          workspaceGitChipApi = initWorkspaceGitChip(gitChip, gitChipHost);
+          refreshAfterGitInit();
+        });
     }
   } catch { /* 目录选择器是增强项，初始化失败静默降级 */ }
 }

@@ -44,6 +44,14 @@ import {
   type SidebarRunListLogic,
   type SidebarRunListState,
 } from "./islands/SidebarRunList";
+import {
+  WorkspaceGitChipMenu,
+  type GitSnapshot,
+  type GithubPrReadyState,
+  type WorkspaceGitChipHost,
+  type WorkspaceGitChipLogic,
+  type WorkspaceGitChipStoreState,
+} from "./islands/WorkspaceGitChip";
 import { SettingsView } from "./islands/settings/SettingsView";
 import type {
   FetchLike,
@@ -64,6 +72,7 @@ export { CommandCenterView } from "./islands/CommandCenterView";
 export { SidebarRunList } from "./islands/SidebarRunList";
 export { ChangesPanel } from "./islands/ChangesPanel";
 export { FileTree } from "./islands/FileTree";
+export { WorkspaceGitChipMenu } from "./islands/WorkspaceGitChip";
 
 export interface AttentionBarHost {
   getStore?: () => NotificationStoreSnapshot | null;
@@ -1288,6 +1297,290 @@ export function initFileTreeIsland(
     isCollapsed: () => collapsed,
     element: mount,
     unmount() {
+      mounted.unmount();
+    },
+  };
+}
+
+export interface WorkspaceGitChipIslandApi {
+  paint(): GitSnapshot;
+  refresh(): Promise<GitSnapshot>;
+  checkout(branch: string, dirtyAction?: "stash" | "discard"): Promise<void>;
+  close(): void;
+  submitPr(fields: { title?: string; body?: string }): Promise<{ url: string } | null>;
+  refreshPrReady(): Promise<GithubPrReadyState | null>;
+  unmount(): void;
+}
+
+/**
+ * 供旧壳 `ui/public/shell/main.js` 调用的 React 19 分支与 GitHub PR 芯片挂载入口（Phase 3 Wave 3-C）。
+ * 复用 `features/workspace-git.js` 与 `features/github-pr.js` 纯函数层，保持 2s TTL + 在飞去重与 PR 表单契约。
+ */
+export function initWorkspaceGitChipIsland(
+  root: HTMLElement | null,
+  hooks: WorkspaceGitChipHost,
+  logic: WorkspaceGitChipLogic,
+  env: { doc?: Document } = {},
+): WorkspaceGitChipIslandApi | null {
+  if (!root) return null;
+  const doc = env.doc ?? root.ownerDocument ?? document;
+  const fetchFn: FetchLike = hooks.fetch ?? ((input, init) => fetch(input, init));
+  const trigger =
+    hooks.trigger ?? (root.querySelector("#workspace-git-trigger") as HTMLButtonElement | null);
+  const menu = hooks.menu ?? (root.querySelector("#workspace-git-menu") as HTMLElement | null);
+  const triggerText =
+    hooks.triggerText ??
+    (root.querySelector("#workspace-git-trigger-text") as HTMLElement | null) ??
+    (root.querySelector(".wd-trigger-text") as HTMLElement | null);
+  if (!trigger || !menu) return null;
+
+  const REFRESH_TTL_MS = 2000;
+  let lastWorkdir = "";
+  let lastFetchAt = 0;
+  let inflight: { workdir: string; promise: Promise<GitSnapshot> } | null = null;
+
+  const store = createExternalStore<WorkspaceGitChipStoreState>({
+    open: false,
+    snapshot: { present: false },
+    mcp: hooks.getMcp?.() ?? null,
+    busy: false,
+    pendingDirty: null,
+    prReady: null,
+    prBusy: false,
+    prError: "",
+    prUrl: "",
+    prTitle: "",
+    prBody: "",
+  });
+
+  const syncChrome = (): GitSnapshot => {
+    const cur = store.getSnapshot();
+    const present = cur.snapshot.present === true;
+    root.hidden = !present;
+    if (!present) {
+      menu.hidden = true;
+      trigger.setAttribute("aria-expanded", "false");
+      return cur.snapshot;
+    }
+    if (triggerText) triggerText.textContent = logic.formatGitTriggerLabel(cur.snapshot);
+    trigger.title = logic.formatGitTitle(cur.snapshot);
+    trigger.disabled = cur.busy;
+    menu.hidden = !cur.open;
+    trigger.setAttribute("aria-expanded", cur.open ? "true" : "false");
+    return cur.snapshot;
+  };
+
+  const closeMenu = () => {
+    const cur = store.getSnapshot();
+    if (!cur.open && !cur.pendingDirty) return;
+    store.update((prev) => ({ ...prev, open: false, pendingDirty: null }));
+    syncChrome();
+  };
+
+  const paint = (): GitSnapshot => {
+    store.update((prev) => ({ ...prev, mcp: hooks.getMcp?.() ?? null }));
+    return syncChrome();
+  };
+
+  const refresh = async (): Promise<GitSnapshot> => {
+    const workdir = hooks.getWorkdir?.();
+    if (!workdir) {
+      store.update((prev) => ({ ...prev, open: false, snapshot: { present: false } }));
+      return syncChrome();
+    }
+    if (workdir === lastWorkdir && Date.now() - lastFetchAt < REFRESH_TTL_MS) {
+      return store.getSnapshot().snapshot;
+    }
+    if (inflight && inflight.workdir === workdir) return inflight.promise;
+    const promise = (async () => {
+      let nextSnap: GitSnapshot = { present: false };
+      try {
+        const res = await fetchFn(`/api/workspace/git?workdir=${encodeURIComponent(workdir)}`);
+        nextSnap = res.ok ? ((await res.json()) as GitSnapshot) : { present: false };
+      } catch {
+        nextSnap = { present: false };
+      }
+      lastWorkdir = workdir;
+      lastFetchAt = Date.now();
+      store.update((prev) => ({
+        ...prev,
+        snapshot: nextSnap,
+        mcp: hooks.getMcp?.() ?? null,
+        prReady: null,
+        prUrl: "",
+        prError: "",
+      }));
+      return syncChrome();
+    })().finally(() => {
+      if (inflight && inflight.promise === promise) inflight = null;
+    });
+    inflight = { workdir, promise };
+    return promise;
+  };
+
+  const refreshPrReady = async (): Promise<GithubPrReadyState | null> => {
+    const workdir = hooks.getWorkdir?.();
+    const snap = store.getSnapshot().snapshot;
+    if (!workdir || snap.github?.owner == null) {
+      store.update((prev) => ({ ...prev, prReady: null }));
+      return null;
+    }
+    let nextReady: GithubPrReadyState;
+    try {
+      const res = await fetchFn(logic.githubPrReadyUrl(workdir));
+      const data = await res.json().catch(() => ({}));
+      nextReady = res.ok
+        ? (data as GithubPrReadyState)
+        : { ready: false, error: data.error || logic.GITHUB_PR_COPY.readyError(res.status) };
+    } catch {
+      nextReady = { ready: false, error: logic.GITHUB_PR_COPY.networkError };
+    }
+    store.update((prev) => ({ ...prev, prReady: nextReady }));
+    return nextReady;
+  };
+
+  const submitPr = async (fields: { title?: string; body?: string }): Promise<{ url: string } | null> => {
+    const workdir = hooks.getWorkdir?.();
+    const cur = store.getSnapshot();
+    if (!workdir || cur.prBusy) return null;
+    const title = fields.title ?? "";
+    const body = fields.body ?? "";
+    store.update((prev) => ({
+      ...prev,
+      prBusy: true,
+      prError: "",
+      prTitle: title,
+      prBody: body,
+    }));
+    try {
+      const res = await fetchFn(logic.GITHUB_PR_API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          logic.buildCreatePrPayload(workdir, {
+            title,
+            body,
+            base: cur.prReady?.base,
+            head: cur.prReady?.head,
+          }),
+        ),
+      });
+      const data = await res.json().catch(() => ({}));
+      const url = logic.prUrlFromResponse(data);
+      if (!res.ok || !url) {
+        const errMsg = data.error || logic.GITHUB_PR_COPY.createError(res.status);
+        store.update((prev) => ({ ...prev, prError: errMsg }));
+        hooks.onAnnounce?.(errMsg);
+        return null;
+      }
+      store.update((prev) => ({ ...prev, prUrl: url, prError: "" }));
+      hooks.onAnnounce?.(url);
+      return { url };
+    } catch (err) {
+      const errMsg = err instanceof Error ? err.message : logic.GITHUB_PR_COPY.networkError;
+      store.update((prev) => ({ ...prev, prError: errMsg }));
+      hooks.onAnnounce?.(errMsg);
+      return null;
+    } finally {
+      store.update((prev) => ({ ...prev, prBusy: false }));
+    }
+  };
+
+  const checkout = async (branch: string, dirtyAction?: "stash" | "discard"): Promise<void> => {
+    const workdir = hooks.getWorkdir?.();
+    const name = String(branch ?? "").trim();
+    if (!workdir || !name || store.getSnapshot().busy) return;
+    store.update((prev) => ({ ...prev, busy: true }));
+    syncChrome();
+    try {
+      const res = await fetchFn("/api/workspace/git/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          workdir,
+          branch: name,
+          ...(dirtyAction ? { dirtyAction } : {}),
+        }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (body.code === "dirty_worktree") {
+          store.update((prev) => ({ ...prev, pendingDirty: { branch: name } }));
+          return;
+        }
+        store.update((prev) => ({ ...prev, pendingDirty: null }));
+        hooks.onAnnounce?.(body.error || `无法切换到 ${name}`);
+        return;
+      }
+      store.update((prev) => ({
+        ...prev,
+        pendingDirty: null,
+        open: false,
+        snapshot: body as GitSnapshot,
+      }));
+      hooks.onAnnounce?.(logic.formatGitTriggerLabel(body as GitSnapshot) || name);
+    } catch (err) {
+      store.update((prev) => ({ ...prev, pendingDirty: null }));
+      hooks.onAnnounce?.(err instanceof Error ? err.message : String(err));
+    } finally {
+      store.update((prev) => ({ ...prev, busy: false }));
+      syncChrome();
+    }
+  };
+
+  const onTriggerClick = (event: MouseEvent) => {
+    event.preventDefault();
+    if (trigger.disabled || root.hidden) return;
+    if (!store.getSnapshot().open) {
+      store.update((prev) => ({ ...prev, open: true, pendingDirty: null, mcp: hooks.getMcp?.() ?? null }));
+      syncChrome();
+      void refreshPrReady();
+    } else {
+      closeMenu();
+    }
+  };
+
+  const onDocMouseDown = (event: MouseEvent) => {
+    if (!store.getSnapshot().open) return;
+    const t = event.target;
+    if (t instanceof Node && root.contains(t)) return;
+    closeMenu();
+  };
+
+  const onDocKeyDown = (event: KeyboardEvent) => {
+    if (event.key !== "Escape" || !store.getSnapshot().open) return;
+    event.preventDefault();
+    closeMenu();
+    if (typeof trigger.focus === "function") trigger.focus();
+  };
+
+  trigger.addEventListener("click", onTriggerClick);
+  doc.addEventListener("mousedown", onDocMouseDown);
+  doc.addEventListener("keydown", onDocKeyDown);
+
+  const mounted = mountIsland(
+    menu,
+    <WorkspaceGitChipMenu
+      store={store}
+      logic={logic}
+      onCheckout={(b, action) => void checkout(b, action)}
+      onCancelDirty={() => store.update((prev) => ({ ...prev, pendingDirty: null }))}
+      onSubmitPr={(fields) => void submitPr(fields)}
+    />,
+  );
+  syncChrome();
+
+  return {
+    paint,
+    refresh,
+    checkout,
+    close: closeMenu,
+    submitPr,
+    refreshPrReady,
+    unmount() {
+      trigger.removeEventListener("click", onTriggerClick);
+      doc.removeEventListener("mousedown", onDocMouseDown);
+      doc.removeEventListener("keydown", onDocKeyDown);
       mounted.unmount();
     },
   };

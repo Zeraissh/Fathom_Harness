@@ -1,0 +1,56 @@
+.menuBody {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hint {
+  margin: 0;
+  font-size: var(--font-xs, 12px);
+  color: var(--text-3);
+}
+
+.prError {
+  margin: 0;
+  font-size: var(--font-xs, 12px);
+  color: var(--status-bad);
+}
+
+.prForm {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.prLabel {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--font-xs, 12px);
+  color: var(--text-2);
+}
+
+.dirtyPrompt {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dirtyTitle {
+  margin: 0;
+  font-size: var(--font-sm, 13px);
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.dirtyActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.branchList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
