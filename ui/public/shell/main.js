@@ -6374,7 +6374,7 @@ try {
 } catch { /* 指挥中心是增强项，初始化失败静默降级 */ }
 
 try {
-  artifactsApi = initArtifactsView({
+  const artifactsHost = {
     getFilter: () => artifactsFilter ?? currentArtifactsFilter(),
     getHarnessSnapshot: () => harnessSnapshot,
     onOpenArtifacts: () => navigateToArtifacts(),
@@ -6382,7 +6382,25 @@ try {
     onOpenArtifact: (card) => openGalleryArtifact(card),
     onNewArtifact: () => newChatBtn?.click(),
     onAnnounce: (msg) => announceStatus(msg),
-  });
+  };
+  // Phase 3 Wave 4-A：优先挂载 React 19 + CSS Modules 产物画廊；未执行 ui:build 时无感回退旧版。
+  const artifactsIslandsUrl = "/web/islands.js";
+  Promise.all([
+    import(/* @vite-ignore */ artifactsIslandsUrl),
+    import("/features/artifacts.js"),
+    import("/features/humanize-error.js"),
+  ])
+    .then(([islands, artMod, errMod]) => {
+      artifactsApi = islands.initArtifactsViewIsland(artifactsHost, {
+        ...artMod,
+        humanizeHttpFailure: errMod.humanizeHttpFailure,
+      });
+      if (isArtifactsRoute(location.hash)) artifactsApi.open();
+    })
+    .catch(() => {
+      artifactsApi = initArtifactsView(artifactsHost);
+      if (isArtifactsRoute(location.hash)) artifactsApi.open();
+    });
   import("/features/command-palette.js").then((palette) => {
     palette.registerPaletteCommand({
       id: "open-artifacts",

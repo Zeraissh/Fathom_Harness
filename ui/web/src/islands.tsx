@@ -45,6 +45,14 @@ import {
   type SidebarRunListState,
 } from "./islands/SidebarRunList";
 import {
+  ArtifactsView,
+  type ArtifactCard,
+  type ArtifactFilter,
+  type ArtifactsViewHost,
+  type ArtifactsViewLogic,
+  type ArtifactsViewStoreState,
+} from "./islands/ArtifactsView";
+import {
   WorkspaceGitChipMenu,
   type GitSnapshot,
   type GithubPrReadyState,
@@ -73,6 +81,7 @@ export { SidebarRunList } from "./islands/SidebarRunList";
 export { ChangesPanel } from "./islands/ChangesPanel";
 export { FileTree } from "./islands/FileTree";
 export { WorkspaceGitChipMenu } from "./islands/WorkspaceGitChip";
+export { ArtifactsView } from "./islands/ArtifactsView";
 
 export interface AttentionBarHost {
   getStore?: () => NotificationStoreSnapshot | null;
@@ -1582,6 +1591,114 @@ export function initWorkspaceGitChipIsland(
       doc.removeEventListener("mousedown", onDocMouseDown);
       doc.removeEventListener("keydown", onDocKeyDown);
       mounted.unmount();
+    },
+  };
+}
+
+export interface ArtifactsViewIslandApi {
+  open(nextFilter?: ArtifactFilter): void;
+  close(): void;
+  isOpen(): boolean;
+  element: HTMLElement;
+  refresh(): Promise<void>;
+  unmount(): void;
+}
+
+/**
+ * 供旧壳 `ui/public/shell/main.js` 调用的 React 19 产物画廊挂载入口（Phase 3 Wave 4-A）。
+ * 复用 `features/artifacts.js` 纯函数层，与旧版 `initArtifactsView` 保持一致的路由与刷新契约。
+ */
+export function initArtifactsViewIsland(
+  host: ArtifactsViewHost,
+  logic: ArtifactsViewLogic,
+  env: { doc?: Document; fetchFn?: FetchLike } = {},
+): ArtifactsViewIslandApi {
+  const doc = env.doc ?? document;
+  const fetchFn: FetchLike = env.fetchFn ?? ((input, init) => fetch(input, init));
+
+  const container = doc.createElement("div");
+  container.dataset.islandHost = "artifacts";
+  (doc.getElementById("main-panel") ?? doc.body).appendChild(container);
+
+  const store = createExternalStore<ArtifactsViewStoreState>({
+    open: false,
+    filter: {},
+    cards: [],
+    loaded: false,
+  });
+
+  let restoreFocusTo: HTMLElement | null = null;
+  let loadSeq = 0;
+
+  const reload = async (): Promise<void> => {
+    const seq = ++loadSeq;
+    const url = logic.artifactsQuery(store.getSnapshot().filter);
+    try {
+      const res = await fetchFn(url);
+      const data = await res.json().catch(() => null);
+      if (seq !== loadSeq) return;
+      const status = typeof res.status === "number" ? res.status : 200;
+      if (status !== 200) {
+        host.onAnnounce?.(
+          logic.humanizeHttpFailure(status, data?.error ?? "产物列表没加载出来"),
+        );
+        store.update((prev) => ({ ...prev, cards: [], loaded: true }));
+        return;
+      }
+      const nextCards = Array.isArray(data?.artifacts) ? (data.artifacts as ArtifactCard[]) : [];
+      store.update((prev) => ({ ...prev, cards: nextCards, loaded: true }));
+    } catch (err) {
+      if (seq !== loadSeq) return;
+      host.onAnnounce?.(
+        `加载产物失败：${err instanceof Error ? err.message : String(err)}`,
+      );
+      store.update((prev) => ({ ...prev, cards: [], loaded: true }));
+    }
+  };
+
+  const openView = (nextFilter?: ArtifactFilter) => {
+    const filter =
+      nextFilter && typeof nextFilter === "object" ? nextFilter : (host.getFilter?.() ?? {});
+    restoreFocusTo = doc.activeElement as HTMLElement | null;
+    store.update((prev) => ({ ...prev, open: true, filter, loaded: false }));
+    void reload();
+    host.onAnnounce?.("产物已打开");
+  };
+
+  const closeView = () => {
+    if (!store.getSnapshot().open) return;
+    store.update((prev) => ({ ...prev, open: false, loaded: false }));
+    if (
+      restoreFocusTo &&
+      typeof restoreFocusTo.focus === "function" &&
+      doc.contains?.(restoreFocusTo) !== false
+    ) {
+      restoreFocusTo.focus();
+    }
+    restoreFocusTo = null;
+  };
+
+  const openBtn = doc.getElementById("artifacts-open-btn");
+  const onOpenBtnClick = () => host.onOpenArtifacts?.();
+  if (openBtn) {
+    openBtn.addEventListener("click", onOpenBtnClick);
+  }
+
+  const mounted = mountIsland(
+    container,
+    <ArtifactsView store={store} host={host} logic={logic} />,
+  );
+
+  return {
+    open: openView,
+    close: closeView,
+    isOpen: () => store.getSnapshot().open,
+    element: container,
+    refresh: reload,
+    unmount() {
+      if (openBtn) openBtn.removeEventListener("click", onOpenBtnClick);
+      mounted.unmount();
+      container.remove();
     },
   };
 }

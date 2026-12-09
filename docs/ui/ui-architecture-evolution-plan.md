@@ -85,6 +85,7 @@
 | Phase 3 | Wave 2-B 左侧栏会话列表 + 双脸/项目分组（`SidebarRunList`，T22）迁 React 19 + CSS Modules | ✅ 已完成 | `641c163`：复用 `app.js` 分组与状态分档纯函数，满足无障碍 `group > listbox > option` 契约；314/314 测试全绿（已推送） |
 | Phase 3 | Wave 3-A 右栏变更审查（`ChangesPanel`，含逐行 diff hunks 与内联文本预览）迁 React 19 + CSS Modules | ✅ 已完成 | `29a0db2`：保持 `mount(railBody)` 跨会话切换零丢失与 `setKnownWrites` 兜底；339/339 测试全绿（已推送） |
 | Phase 3 | Wave 3-B 右栏工作区文件树（`FileTree`，含噪音目录降噪折叠与 `@` 引用）迁 React 19 + CSS Modules | ✅ 已完成 | `1db2fa4`：复用 `file-tree.js` 全部纯函数层与展开态跨会话记忆；338/338 测试全绿（已推送） |
-| Phase 3 | Wave 3-C 工作区 Git 分支与 GitHub PR 芯片（`WorkspaceGitChip`，T24）迁 React 19 + CSS Modules | ✅ 已完成 | 复用 `workspace-git.js` + `github-pr.js` 纯函数层，含脏工作区切分支提示与 2s TTL 去重；340/340 测试全绿 + `cross-app sync:ui` 验证通过 |
-| Phase 3 | Wave 4 产物画布与预览坞（`ArtifactCanvas` / `ArtifactsView` / `PreviewDock`，T25） | ⏳ 下一步 | — |
+| Phase 3 | Wave 3-C 工作区 Git 分支与 GitHub PR 芯片（`WorkspaceGitChip`，T24）迁 React 19 + CSS Modules | ✅ 已完成 | `99dc420`：复用 `workspace-git.js` + `github-pr.js` 纯函数层，含脏工作区切分支提示与 2s TTL 去重；340/340 测试全绿（已推送） |
+| Phase 3 | Wave 4-A 项目级产物画廊（`ArtifactsView`，`#/artifacts`）迁 React 19 + CSS Modules | ✅ 已完成 | 复用 `artifacts.js` 纯函数层，含画册过期徽章与竞态保护；334/334 测试全绿 + `cross-app sync:ui` 验证通过 |
+| Phase 3 | Wave 4-B 产物画布与停靠预览（`ArtifactCanvas` / `FilePreview`，T25） | ⏳ 下一步 | — |
 | Phase 4 | P4-1~P4-3 源码锁迁移 + Playwright 回归门禁 | ⬜ 待开始 | 贯穿各阶段 |
