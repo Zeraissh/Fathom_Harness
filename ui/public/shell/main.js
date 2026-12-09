@@ -6147,24 +6147,39 @@ import("/features/memory-panel.js").then((memory) => {
   }).catch(() => { /* 命令面板注册失败不影响面板本体 */ });
 }).catch(() => { /* 记忆面板是增强项，加载失败静默降级 */ });
 
-// ---- 全局搜索（T6）----
+// ---- 全局搜索（T6 / Phase 3 Wave 5-B）----
 // 动态加载，失败不影响主流程。侧栏搜索框升级为两档：输入即时本地标题过滤
 // （上方既有逻辑），回车/按钮触发正文级全局搜索。同时把「全局搜索」注册进
 // 命令面板——两个 import 命中同一个模块缓存，registerPaletteCommand 是模块级注册表。
 import("/features/global-search.js").then((search) => {
-  const searchApi = registerFloatingPanel(search.initGlobalSearch({
+  let searchApi = null;
+  const searchHost = {
     onOpenConversation: (runId) => selectRun(runId),
     onAnnounce: (msg) => announceStatus(msg),
     // 浮层互斥（E13）：搜索的触发器也是模块自己绑的（回车/按钮），开前先关其余
     onOpen: () => closeOtherFloatingPanels(searchApi),
-  }));
+  };
+  // Phase 3 Wave 5-B：优先挂载 React 19 + CSS Modules 全局搜索；未执行 ui:build 时无感回退旧版。
+  const gsIslandsUrl = "/web/islands.js";
+  Promise.all([import(/* @vite-ignore */ gsIslandsUrl), import("/features/notifications.js")])
+    .then(([islands, notifMod]) => {
+      searchApi = registerFloatingPanel(
+        islands.initGlobalSearchIsland(searchHost, {
+          ...search,
+          formatRelTime: notifMod.formatRelTime,
+        }),
+      );
+    })
+    .catch(() => {
+      searchApi = registerFloatingPanel(search.initGlobalSearch(searchHost));
+    });
   import("/features/command-palette.js").then((palette) => {
     palette.registerPaletteCommand({
       id: "global-search",
       label: "全局搜索",
       hint: "按标题与正文搜索全部历史对话（回车触发）",
       icon: "ph-magnifying-glass-plus",
-      run: () => searchApi.focusInput(),
+      run: () => searchApi?.focusInput(),
     });
   }).catch(() => { /* 命令面板注册失败不影响搜索本体 */ });
 }).catch(() => { /* 全局搜索是增强项，加载失败静默降级 */ });

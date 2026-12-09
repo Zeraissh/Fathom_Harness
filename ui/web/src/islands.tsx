@@ -33,6 +33,13 @@ import {
   type ChangesPanelStoreState,
 } from "./islands/ChangesPanel";
 import {
+  GlobalSearchPanel,
+  type GlobalSearchHost,
+  type GlobalSearchLogic,
+  type GlobalSearchStoreState,
+  type SearchResponse,
+} from "./islands/GlobalSearchPanel";
+import {
   MemoryPanel,
   type MemoryBoardStatus,
   type MemoryEntry,
@@ -98,6 +105,7 @@ export { WorkspaceGitChipMenu } from "./islands/WorkspaceGitChip";
 export { ArtifactsView } from "./islands/ArtifactsView";
 export { FilePreviewPanel } from "./islands/FilePreviewPanel";
 export { MemoryPanel } from "./islands/MemoryPanel";
+export { GlobalSearchPanel } from "./islands/GlobalSearchPanel";
 
 export interface AttentionBarHost {
   getStore?: () => NotificationStoreSnapshot | null;
@@ -2092,6 +2100,195 @@ export function initMemoryPanelIsland(
     unmount() {
       trigger?.removeEventListener("click", onTriggerClick);
       doc.removeEventListener("keydown", onDocKeyDown);
+      mounted.unmount();
+      container.remove();
+    },
+  };
+}
+
+export interface GlobalSearchIslandApi {
+  open(): void;
+  close(): void;
+  isOpen(): boolean;
+  search(query: string): Promise<void>;
+  focusInput(): void;
+  element: HTMLElement;
+  getState(): { status: string; errorText: string; data: SearchResponse };
+  unmount(): void;
+}
+
+/**
+ * 供旧壳 `ui/public/shell/main.js` 调用的 React 19 全局搜索挂载入口（Phase 3 Wave 5-B）。
+ * 复用 `features/global-search.js` 纯函数层，使用安全 JSX `<mark>` 高亮并接入 `registerFloatingPanel`。
+ */
+export function initGlobalSearchIsland(
+  host: GlobalSearchHost,
+  logic: GlobalSearchLogic,
+  env: { doc?: Document; fetchFn?: FetchLike; now?: () => number } = {},
+): GlobalSearchIslandApi {
+  const doc = env.doc ?? document;
+  const fetchFn: FetchLike = env.fetchFn ?? ((input, init) => fetch(input, init));
+  const now = env.now ?? (() => Date.now());
+  const input = doc.getElementById("run-search") as HTMLInputElement | null;
+
+  const container = doc.createElement("div");
+  container.dataset.islandHost = "global-search";
+  doc.body.appendChild(container);
+
+  const trigger = doc.createElement("button");
+  trigger.type = "button";
+  trigger.className = "gs-trigger";
+  trigger.id = "global-search-trigger";
+  trigger.setAttribute("aria-label", logic.SEARCH_COPY.trigger);
+  trigger.setAttribute("title", `${logic.SEARCH_COPY.trigger}（Enter）`);
+  trigger.innerHTML = '<kbd class="palette-kbd" aria-hidden="true">Enter</kbd>';
+
+  const searchField =
+    doc.querySelector(".run-search-field") ?? input?.closest?.(".run-search-field") ?? null;
+  if (searchField) {
+    searchField.appendChild(trigger);
+  } else if (input?.parentNode) {
+    input.parentNode.insertBefore(trigger, input.nextSibling);
+  }
+
+  let searchSeq = 0;
+  const store = createExternalStore<GlobalSearchStoreState>({
+    open: false,
+    status: "idle",
+    errorText: "",
+    data: { query: "", results: [], truncatedRuns: false },
+    nowMs: now(),
+  });
+
+  const openPanel = () => {
+    if (store.getSnapshot().open) return;
+    host.onOpen?.();
+    store.update((prev) => ({ ...prev, open: true }));
+  };
+
+  const closePanel = () => {
+    if (!store.getSnapshot().open) return;
+    store.update((prev) => ({ ...prev, open: false }));
+    if (input && typeof input.focus === "function") input.focus();
+  };
+
+  const runSearch = async (rawQuery: string): Promise<void> => {
+    const query = String(rawQuery ?? "").trim();
+    if (!logic.isSearchable(query)) {
+      openPanel();
+      store.update((prev) => ({
+        ...prev,
+        open: true,
+        status: "error",
+        errorText: logic.SEARCH_COPY.error(400),
+        data: { query, results: [], truncatedRuns: false },
+        nowMs: now(),
+      }));
+      return;
+    }
+    const seq = ++searchSeq;
+    openPanel();
+    store.update((prev) => ({
+      ...prev,
+      open: true,
+      status: "loading",
+      errorText: "",
+      data: { query, results: [], truncatedRuns: false },
+      nowMs: now(),
+    }));
+    let response: Response;
+    try {
+      response = await fetchFn(`/api/search?q=${encodeURIComponent(query)}`);
+    } catch {
+      if (seq !== searchSeq) return;
+      store.update((prev) => ({
+        ...prev,
+        status: "error",
+        errorText: logic.SEARCH_COPY.networkError,
+      }));
+      return;
+    }
+    if (seq !== searchSeq) return;
+    if (!response.ok) {
+      store.update((prev) => ({
+        ...prev,
+        status: "error",
+        errorText: logic.SEARCH_COPY.error(response.status),
+      }));
+      return;
+    }
+    const parsed = logic.normalizeSearchResponse(await response.json().catch(() => null));
+    if (!parsed.query) parsed.query = query;
+    store.update((prev) => ({
+      ...prev,
+      status: "ready",
+      errorText: "",
+      data: parsed,
+      nowMs: now(),
+    }));
+    host.onAnnounce?.(
+      parsed.results.length > 0
+        ? `全局搜索完成，命中 ${parsed.results.length} 条对话`
+        : logic.SEARCH_COPY.empty(parsed.query),
+    );
+  };
+
+  const focusInput = () => {
+    if (!input) return;
+    input.focus();
+    if (typeof input.select === "function") input.select();
+    host.onAnnounce?.("已聚焦搜索框，输入后回车做全局搜索");
+  };
+
+  const onTriggerClick = () => {
+    void runSearch(input?.value ?? "");
+  };
+  const onDocKeyDown = (event: KeyboardEvent) => {
+    if (event.key === "Escape" && store.getSnapshot().open) {
+      event.preventDefault();
+      closePanel();
+    }
+  };
+  const onInputKeyDown = (event: KeyboardEvent) => {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    void runSearch(input?.value ?? "");
+  };
+
+  trigger.addEventListener("click", onTriggerClick);
+  doc.addEventListener("keydown", onDocKeyDown);
+  input?.addEventListener("keydown", onInputKeyDown);
+
+  const mounted = mountIsland(
+    container,
+    <GlobalSearchPanel
+      store={store}
+      logic={logic}
+      onClose={closePanel}
+      onRetry={(q) => void runSearch(q)}
+      onOpenResult={(runId) => {
+        host.onOpenConversation?.(runId);
+        closePanel();
+      }}
+    />,
+  );
+
+  return {
+    open: openPanel,
+    close: closePanel,
+    isOpen: () => store.getSnapshot().open,
+    search: runSearch,
+    focusInput,
+    element: container,
+    getState() {
+      const s = store.getSnapshot();
+      return { status: s.status, errorText: s.errorText, data: s.data };
+    },
+    unmount() {
+      trigger.removeEventListener("click", onTriggerClick);
+      doc.removeEventListener("keydown", onDocKeyDown);
+      input?.removeEventListener("keydown", onInputKeyDown);
+      trigger.remove();
       mounted.unmount();
       container.remove();
     },

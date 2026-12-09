@@ -89,5 +89,6 @@
 | Phase 3 | Wave 4-A 项目级产物画廊（`ArtifactsView`，`#/artifacts`）迁 React 19 + CSS Modules | ✅ 已完成 | `2967076`：复用 `artifacts.js` 纯函数层，含画册过期徽章与竞态保护；334/334 测试全绿（已推送） |
 | Phase 3 | Wave 4-B 文件预览停靠面板（`FilePreviewPanel`，T25）迁 React 19 + CSS Modules | ✅ 已完成 | `a326752`：复用 `artifact-canvas.js` 沙箱预览体，支持 Esc 两级与右列联动；352/352 测试全绿（已推送） |
 | Phase 4 | P4-3 Playwright 1440/900/640 × 4 主题 + React 19 Islands 回归门禁（`eval/ui-layout-audit.ts`） | ✅ 已完成 | `075b305`：真实 Chromium 巡检 3 视口 × 4 主题零溢出、暗色域表面亮度、空 listbox 无障碍与全部 React 19 Islands 挂载（已推送） |
-| Phase 3 | Wave 5-A 记忆面板（`MemoryPanel`，T5）迁 React 19 + CSS Modules | ✅ 已完成 | 复用 `memory-panel.js` + `core/markdown.js`，支持范围切换/进行中看板/空 listbox 无障碍守卫；342/342 单测 + Playwright 3.1s 4/4 全绿 |
-| Phase 3 | Wave 5-B 全局搜索（`GlobalSearch`）+ 定时任务（`SchedulesView`）+ 对话主干收口 | ⏳ 下一步 | — |
+| Phase 3 | Wave 5-A 记忆面板（`MemoryPanel`，T5）迁 React 19 + CSS Modules | ✅ 已完成 | `0f83923`：复用 `memory-panel.js` + `core/markdown.js`，支持范围切换/进行中看板/空 listbox 无障碍守卫（已推送） |
+| Phase 3 | Wave 5-B 全局搜索（`GlobalSearchPanel`，T6）迁 React 19 + CSS Modules | ✅ 已完成 | 4 个互斥浮层 100% 完成 React 19 + CSS Modules 迁移；安全 JSX `<mark>` 高亮；343/343 单测 + Playwright 3.1s 4/4 全绿 |
+| Phase 3 | Wave 5-C 定时任务（`SchedulesView`）+ 对话流 / 决策坞 Action Dock / 统一 Composer | ⏳ 下一步 | — |

@@ -101,6 +101,7 @@ export async function runUiLayoutThemesAudit(
       "command-center",
       "command-palette",
       "file-preview",
+      "global-search",
       "memory-panel",
       "notifications",
       "settings",
