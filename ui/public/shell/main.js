@@ -5945,7 +5945,7 @@ function closeOtherFloatingPanels(keep) {
 // 动态加载，失败不影响主流程。回调全部委托给本控制器已有函数，
 // 模块不反向 import 这里，保持单向依赖。
 import("/features/command-palette.js").then((palette) => {
-  commandPaletteApi = registerFloatingPanel(palette.initCommandPalette({
+  const paletteHost = {
     getConversations: () => runs.map((r) => ({
       runId: r.runId,
       title: r.task,
@@ -5965,7 +5965,16 @@ import("/features/command-palette.js").then((palette) => {
     onFocusSearch: () => { runSearch?.focus(); },
     onSelectTheme: (theme) => applyTheme(theme),
     onAnnounce: (msg) => announceStatus(msg),
-  }));
+  };
+  // Phase 3 Wave 1-A：优先挂载 React 19 + CSS Modules 命令面板，未构建时自动回退旧版。
+  const paletteIslandsUrl = "/web/islands.js";
+  import(/* @vite-ignore */ paletteIslandsUrl)
+    .then((islands) => {
+      commandPaletteApi = registerFloatingPanel(islands.initCommandPaletteIsland(paletteHost, palette));
+    })
+    .catch(() => {
+      commandPaletteApi = registerFloatingPanel(palette.initCommandPalette(paletteHost));
+    });
 }).catch(() => { /* 面板是增强项，加载失败静默降级 */ });
 
 // ---- 通知中心（T4）----
