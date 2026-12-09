@@ -370,6 +370,9 @@ import { handleMemorySearchRoute } from "./server/routes/memory-and-search.js";
 import { handleSchedulesRoute } from "./server/routes/schedules.js";
 import { handleWorkdirsProjectsRoute } from "./server/routes/workdirs-and-projects.js";
 import { handleCampaignsRoute } from "./server/routes/campaigns.js";
+import { handleModelsAndPricingRoute } from "./server/routes/models-and-pricing.js";
+import { handleMcpAndPacksRoute } from "./server/routes/mcp-and-packs.js";
+import { handleUploadsRoute } from "./server/routes/uploads.js";
 export {
   APPROVAL_CANONICALIZATION_VERSION,
   APPROVAL_GRANT_POLICY_VERSION,
@@ -8198,548 +8201,59 @@ export function createUiServer(options: UiServerOptions = {}): UiServerHandle {
        * POST /test：1 token 的最小请求验证 端点/key/模型名 三元组，10s 超时。
        */
       case "modelsGet":
-        return json(res, 200, modelsApiPayload());
-
-      case "modelsPut": {
-        let body: string;
-        try {
-          body = await readBody(req, requestBodyMaxBytes);
-        } catch (error) {
-          return requestBodyFailure(res, error);
-        }
-        let parsed: unknown;
-        try {
-          parsed = JSON.parse(body);
-        } catch {
-          return badRequest(res, "Invalid JSON body");
-        }
-        const result = validateModelConfig(parsed as ModelConfigInput, modelStoreState.store);
-        if (!result.ok) {
-          return json(res, 400, { error: result.errors[0], errors: result.errors });
-        }
-        const persisted = persistLibrary(result.store);
-        if (!persisted.ok) return json(res, persisted.status, { error: persisted.error });
-        if (realHost) {
-          operationalLog("info", "models_updated", {
-            source: modelStoreState.source,
-            modelCount: result.store.models.length,
-          });
-        }
-        return json(res, 200, modelsApiPayload());
-      }
-
-      case "modelsRolesPatch": {
-        let body: string;
-        try {
-          body = await readBody(req, requestBodyMaxBytes);
-        } catch (error) {
-          return requestBodyFailure(res, error);
-        }
-        let parsed: Record<string, unknown>;
-        try {
-          parsed = JSON.parse(body) as Record<string, unknown>;
-        } catch {
-          return badRequest(res, "Invalid JSON body");
-        }
-        const nextRoles = { ...modelStoreState.store.roles };
-        for (const key of ROLE_KEYS) {
-          if (!(key in parsed)) continue;
-          const v = parsed[key];
-          if (key === "executor") {
-            if (typeof v !== "string" || !v) {
-              return badRequest(res, "executor 必须指向库中的模型 id");
-            }
-            if (!modelStoreState.store.models.some((m) => m.id === v)) {
-              return badRequest(res, `executor 引用了不存在的模型 id：${v}`);
-            }
-            nextRoles.executor = v;
-            continue;
-          }
-          if (v === null) {
-            nextRoles[key] = null;
-            continue;
-          }
-          if (typeof v !== "string" || !v) {
-            return badRequest(res, `${key} 必须是模型 id 或 null`);
-          }
-          if (!modelStoreState.store.models.some((m) => m.id === v)) {
-            return badRequest(res, `${key} 引用了不存在的模型 id：${v}`);
-          }
-          nextRoles[key] = v;
-        }
-        if (!nextRoles.executor) {
-          return badRequest(res, "executor 不能为空");
-        }
-        const nextStore = { ...modelStoreState.store, roles: nextRoles };
-        const persisted = persistLibrary(nextStore);
-        if (!persisted.ok) return json(res, persisted.status, { error: persisted.error });
-        if (realHost) {
-          const plan = processContextPlan();
-          operationalLog("info", "models_roles_updated", {
-            executor: nextRoles.executor,
-            contextWindow: plan.window,
-            windowSource: plan.windowSource,
-          });
-        }
-        return json(res, 200, modelsApiPayload());
-      }
-
-      case "modelsTest": {
-        let body: string;
-        try {
-          body = await readBody(req, requestBodyMaxBytes);
-        } catch (error) {
-          return requestBodyFailure(res, error);
-        }
-        let parsed: Record<string, unknown>;
-        try {
-          parsed = JSON.parse(body);
-        } catch {
-          return badRequest(res, "Invalid JSON body");
-        }
-        if (parsed.provider !== "anthropic" && parsed.provider !== "openai") {
-          return badRequest(res, 'provider 只能是 "anthropic" 或 "openai"');
-        }
-        if (typeof parsed.model !== "string" || !isValidModelName(parsed.model)) {
-          return badRequest(res, "model 无效：不能为空、不能带首尾空白或控制字符，且最长 200 字符");
-        }
-        let baseUrl = "";
-        try {
-          baseUrl = normalizeBaseUrl(parsed.baseUrl);
-        } catch (error) {
-          return badRequest(res, error instanceof Error ? error.message : String(error));
-        }
-        // key 解析顺序：表单显式值 > 该 provider 的环境变量；都没有就当场说清楚，
-        // 不发一个注定 401 的请求
-        const envKey = parsed.provider === "openai" ? process.env.OPENAI_API_KEY : process.env.ANTHROPIC_API_KEY;
-        const apiKey = (typeof parsed.apiKey === "string" && parsed.apiKey) || envKey || "";
-        if (!apiKey) {
-          return json(res, 200, {
-            ok: false,
-            error: `缺少 API Key：请在表单中填写，或配置环境变量 ${parsed.provider === "openai" ? "OPENAI_API_KEY" : "ANTHROPIC_API_KEY"}`,
-          });
-        }
-        const testResult = await testModelEndpoint({
-          provider: parsed.provider,
-          model: parsed.model,
-          baseUrl,
-          apiKey,
-          timeoutMs: 10_000,
-        });
-        return json(res, 200, testResult);
-      }
-
-      case "modelsSyncEnv": {
-        if (!hostname || !isLoopbackHostname(hostname)) {
-          return json(res, 403, { error: "同步到 .env 仅本机（loopback）可用" });
-        }
-        if (!envFile) {
-          return json(res, 409, { error: "当前宿主未配置 .env 落点（注入宿主默认不写）" });
-        }
-        const updates = envUpdatesFromStore({
-          models: modelStoreState.store.models.map((m) => ({
-            id: m.id,
-            provider: m.provider,
-            model: m.model,
-            baseUrl: m.baseUrl,
-          })),
-          roles: { ...modelStoreState.store.roles },
-        });
-        let existing = "";
-        try {
-          existing = await readFile(envFile, "utf8");
-        } catch {
-          existing = "";
-        }
-        const synced = upsertEnvKeys(existing, updates);
-        await writeFile(envFile, synced.text, "utf8");
-        if (realHost) operationalLog("info", "env_synced", { file: envFile, changed: synced.changed });
-        return json(res, 200, { ok: true, file: envFile, changed: synced.changed });
-      }
-
+      case "modelsPut":
+      case "modelsRolesPatch":
+      case "modelsTest":
+      case "modelsSyncEnv":
       case "vendorsGet":
-        return json(res, 200, { vendors: publicVendorCatalog(modelStoreState.store) });
-
-      case "vendorsEnable": {
-        let body: string;
-        try {
-          body = await readBody(req, requestBodyMaxBytes);
-        } catch (error) {
-          return requestBodyFailure(res, error);
-        }
-        let parsed: { vendorId?: unknown; apiKey?: unknown };
-        try {
-          parsed = JSON.parse(body) as { vendorId?: unknown; apiKey?: unknown };
-        } catch {
-          return badRequest(res, "Invalid JSON body");
-        }
-        const vendor = typeof parsed.vendorId === "string" ? vendorById(parsed.vendorId) : null;
-        if (!vendor) return badRequest(res, "vendorId 必须是已登记厂家（deepseek / kimi / anthropic / openai）");
-        const apiKey = parsed.apiKey === undefined ? undefined : String(parsed.apiKey);
-        const applied = applyVendorPreset(modelStoreState.store, vendor, apiKey, newVendorModelId);
-        const result = validateModelConfig(
-          {
-            models: applied.store.models.map((m) => ({
-              id: m.id,
-              label: m.label,
-              provider: m.provider,
-              model: m.model,
-              baseUrl: m.baseUrl,
-              apiKey: m.apiKey,
-            })),
-            roles: applied.store.roles,
-          },
-          modelStoreState.store,
-        );
-        if (!result.ok) {
-          return json(res, 400, { error: result.errors[0], errors: result.errors });
-        }
-        const persisted = persistLibrary(result.store);
-        if (!persisted.ok) return json(res, persisted.status, { error: persisted.error });
-        if (realHost) {
-          operationalLog("info", "vendor_enabled", {
-            vendor: vendor.id,
-            added: applied.added,
-            updated: applied.updated,
-          });
-        }
-        return json(res, 200, {
-          ok: true,
-          added: applied.added,
-          updated: applied.updated,
-          vendors: publicVendorCatalog(modelStoreState.store),
-          ...modelsApiPayload(),
-        });
-      }
-
+      case "vendorsEnable":
       case "pricingGet":
-        return json(res, 200, pricingPublicView());
-
-      case "pricingRefresh": {
-        if (process.env.AGENT_PRICE_TABLE?.trim()) {
-          return json(res, 409, {
-            error: "已配置 AGENT_PRICE_TABLE，刷新不会改运维覆盖表。改文件或去掉该变量后再刷。",
-          });
-        }
-        let catalog: unknown;
-        try {
-          catalog = await fetchLitellmCatalog(priceFetch);
-        } catch (error) {
-          return json(res, 502, {
-            error: `价表源拉不到：${error instanceof Error ? error.message : String(error)}`,
-          });
-        }
-        const asOf = new Date().toISOString().slice(0, 10);
-        const applied = applyLitellmPrices(catalog, asOf);
-        const refreshedAt = new Date().toISOString();
-        if (priceCacheFile) {
-          try {
-            await writeFile(priceCacheFile, serializePriceCache(applied.prices, refreshedAt), "utf8");
-          } catch (error) {
-            return json(res, 500, {
-              error: `价表缓存写盘失败：${error instanceof Error ? error.message : String(error)}`,
-            });
-          }
-        }
-        priceTable = buildPriceTable(applied.prices, priceCacheFile, "builtin+cache");
-        priceTableError = null;
-        priceRefreshedAt = refreshedAt;
-        if (realHost) {
-          operationalLog("info", "price_table_refreshed", {
-            matched: applied.matched.length,
-            missing: applied.missing.length,
-          });
-        }
-        return json(res, 200, {
-          ok: true,
-          matched: applied.matched,
-          missing: applied.missing,
-          ...pricingPublicView(),
+      case "pricingRefresh":
+      case "usageGet":
+        return handleModelsAndPricingRoute(route, req, res, {
+          hostname,
+          requestBodyMaxBytes,
+          realHost,
+          envFile,
+          ledgerFile,
+          priceCacheFile,
+          priceFetch,
+          getModelStoreState: () => modelStoreState,
+          modelsApiPayload,
+          persistLibrary,
+          processContextPlan,
+          newVendorModelId,
+          pricingPublicView,
+          onPriceTableRefreshed: ({ table, refreshedAt }) => {
+            priceTable = table;
+            priceTableError = null;
+            priceRefreshedAt = refreshedAt;
+          },
         });
-      }
 
-      case "usageGet": {
-        if (!ledgerFile) {
-          return json(res, 200, aggregateUsage([]));
-        }
-        let text = "";
-        try {
-          text = await readFile(ledgerFile, "utf8");
-        } catch {
-          text = "";
-        }
-        return json(res, 200, aggregateUsage(parseLedgerLines(text)));
-      }
-
-      case "mcpGet": {
-        return json(res, 200, await mcpSettingsPayload());
-      }
-
-      case "packsGet": {
-        if (!packsRoot) {
-          return json(res, 200, { drafts: [], installed: [], root: null });
-        }
-        const listed = await listFilePacks(packsRoot);
-        return json(res, 200, { ...filePackListView(listed), root: packsRoot });
-      }
-
-      case "packsDraft": {
-        if (!hostname || !isLoopbackHostname(hostname)) {
-          return json(res, 403, { error: "领域包草稿仅本机（loopback）可写" });
-        }
-        if (!packsRoot) {
-          return json(res, 400, { error: "文件包目录未配置" });
-        }
-        let body: string;
-        try {
-          body = await readBody(req, requestBodyMaxBytes);
-        } catch (error) {
-          return requestBodyFailure(res, error);
-        }
-        let parsed: { name?: unknown; description?: unknown; systemPrompt?: unknown; verifyInstructions?: unknown };
-        try {
-          parsed = JSON.parse(body);
-        } catch {
-          return badRequest(res, "Invalid JSON body");
-        }
-        try {
-          const rec = await writeDraftPack(packsRoot, {
-            name: String(parsed.name ?? ""),
-            description: String(parsed.description ?? ""),
-            systemPrompt: String(parsed.systemPrompt ?? ""),
-            ...(typeof parsed.verifyInstructions === "string"
-              ? { verifyInstructions: parsed.verifyInstructions }
-              : {}),
-          });
-          const listed = await listFilePacks(packsRoot);
-          return json(res, 200, {
-            ok: true,
-            draft: { name: rec.name, description: rec.manifest.description, dir: rec.dir },
-            ...filePackListView(listed),
-            root: packsRoot,
-          });
-        } catch (error) {
-          return json(res, 400, { error: error instanceof Error ? error.message : String(error) });
-        }
-      }
-
-      case "packsInstall": {
-        if (!hostname || !isLoopbackHostname(hostname)) {
-          return json(res, 403, { error: "安装领域包仅本机（loopback）可用" });
-        }
-        if (!packsRoot) {
-          return json(res, 400, { error: "文件包目录未配置" });
-        }
-        try {
-          const rec = await installDraftPack(packsRoot, route.name);
-          const listed = await listFilePacks(packsRoot);
-          return json(res, 200, {
-            ok: true,
-            installedPack: { name: rec.name, description: rec.manifest.description },
-            ...filePackListView(listed),
-            root: packsRoot,
-            availablePacks: availablePacksView(),
-          });
-        } catch (error) {
-          return json(res, 400, { error: error instanceof Error ? error.message : String(error) });
-        }
-      }
-
-      case "packsDiscard": {
-        if (!hostname || !isLoopbackHostname(hostname)) {
-          return json(res, 403, { error: "丢弃草稿仅本机（loopback）可用" });
-        }
-        if (!packsRoot) {
-          return json(res, 400, { error: "文件包目录未配置" });
-        }
-        try {
-          await discardDraftPack(packsRoot, route.name);
-          const listed = await listFilePacks(packsRoot);
-          return json(res, 200, { ok: true, ...filePackListView(listed), root: packsRoot });
-        } catch (error) {
-          return json(res, 400, { error: error instanceof Error ? error.message : String(error) });
-        }
-      }
-
-      case "mcpPut": {
-        if (!hostname || !isLoopbackHostname(hostname)) {
-          return json(res, 403, { error: "MCP 配置仅本机（loopback）可用" });
-        }
-        if (!mcpWritesArmed) {
-          return json(res, 409, { error: "注入宿主未指定 mcpConfigFile，拒绝写操作员 mcp.json" });
-        }
-        let body: string;
-        try {
-          body = await readBody(req, requestBodyMaxBytes);
-        } catch (error) {
-          return requestBodyFailure(res, error);
-        }
-        let parsed: { name?: unknown; server?: unknown; remove?: unknown };
-        try {
-          parsed = JSON.parse(body);
-        } catch {
-          return badRequest(res, "Invalid JSON body");
-        }
-        if (typeof parsed.name !== "string" || !parsed.name.trim()) {
-          return badRequest(res, '"name" 必须是非空字符串');
-        }
-        let current: Record<string, unknown> = {};
-        try {
-          current = parseMcpConfigFile(await readFile(mcpConfigPath, "utf8")).servers;
-        } catch {
-          current = {};
-        }
-        try {
-          current = applyMcpServerPatch(
-            current,
-            parsed.name,
-            parsed.remove === true ? null : (parsed.server as Parameters<typeof applyMcpServerPatch>[2] ?? {}),
-          );
-        } catch (error) {
-          return badRequest(res, error instanceof Error ? error.message : String(error));
-        }
-        await writeFile(mcpConfigPath, serializeMcpConfig(current), "utf8");
-        if (realHost) operationalLog("info", "mcp_updated", { name: parsed.name, removed: parsed.remove === true });
-        return json(res, 200, await mcpSettingsPayload(current));
-      }
-
-      case "mcpInstall": {
-        if (!hostname || !isLoopbackHostname(hostname)) {
-          return json(res, 403, { error: "安装 MCP 仅本机（loopback）可用" });
-        }
-        let installBody: string;
-        try {
-          installBody = await readBody(req, requestBodyMaxBytes);
-        } catch (error) {
-          return requestBodyFailure(res, error);
-        }
-        let installParsed: { catalogId?: unknown; githubUrl?: unknown; kind?: unknown; confirm?: unknown };
-        try {
-          installParsed = JSON.parse(installBody);
-        } catch {
-          return badRequest(res, "Invalid JSON body");
-        }
-        const installKind = installParsed.kind === "skill" || installParsed.kind === "mcp"
-          ? installParsed.kind
-          : undefined;
-        const installed = await performCatalogInstall({
-          configPath: mcpConfigPath,
+      case "mcpGet":
+      case "packsGet":
+      case "packsDraft":
+      case "packsInstall":
+      case "packsDiscard":
+      case "mcpPut":
+      case "mcpInstall":
+      case "mcpUninstall":
+      case "mcpSkills":
+        return handleMcpAndPacksRoute(route, req, res, {
+          hostname,
           workdir,
-          writesArmed: mcpWritesArmed,
-          confirm: installParsed.confirm === true,
-          ...(typeof installParsed.catalogId === "string" ? { catalogId: installParsed.catalogId } : {}),
-          ...(typeof installParsed.githubUrl === "string" ? { githubUrl: installParsed.githubUrl } : {}),
-          ...(installKind ? { kind: installKind } : {}),
-          ...(catalogSkillRoot ? { skillRoot: catalogSkillRoot } : {}),
-          ...(skillFetch ? { fetchImpl: skillFetch } : {}),
+          requestBodyMaxBytes,
+          realHost,
+          packsRoot,
+          mcpConfigPath,
+          mcpWritesArmed,
+          mcpEnabled,
+          catalogSkillRoot,
+          skillFetch,
+          mcpSettingsPayload,
+          availablePacksView,
         });
-        if (!installed.ok) {
-          return json(res, installed.error?.includes("注入宿主") ? 409 : 400, {
-            error: installed.error ?? installed.message,
-          });
-        }
-        const message = installed.kind === "skill"
-          ? installed.message
-          : installed.installed
-            ? (mcpEnabled ? MCP_WRITTEN_HINT : MCP_NOT_STARTED_HINT)
-            : installed.message;
-        if (realHost) operationalLog("info", "mcp_catalog_install", {
-          catalogId: installed.catalogId,
-          kind: installed.kind,
-          installed: installed.installed,
-          recorded: installed.recorded,
-        });
-        return json(res, 200, {
-          ok: true,
-          installed: installed.installed,
-          recorded: installed.recorded,
-          kind: installed.kind,
-          catalogId: installed.catalogId,
-          serverName: installed.serverName,
-          writeTarget: installed.writeTarget,
-          message,
-          ...(await mcpSettingsPayload(installed.servers)),
-        });
-      }
-
-      case "mcpUninstall": {
-        if (!hostname || !isLoopbackHostname(hostname)) {
-          return json(res, 403, { error: "卸载 MCP 仅本机（loopback）可用" });
-        }
-        let uninstallBody: string;
-        try {
-          uninstallBody = await readBody(req, requestBodyMaxBytes);
-        } catch (error) {
-          return requestBodyFailure(res, error);
-        }
-        let uninstallParsed: { catalogId?: unknown; name?: unknown; confirm?: unknown };
-        try {
-          uninstallParsed = JSON.parse(uninstallBody);
-        } catch {
-          return badRequest(res, "Invalid JSON body");
-        }
-        const removed = await performCatalogUninstall({
-          configPath: mcpConfigPath,
-          writesArmed: mcpWritesArmed,
-          confirm: uninstallParsed.confirm === true,
-          ...(typeof uninstallParsed.catalogId === "string" ? { catalogId: uninstallParsed.catalogId } : {}),
-          ...(typeof uninstallParsed.name === "string" ? { name: uninstallParsed.name } : {}),
-          ...(catalogSkillRoot ? { skillRoot: catalogSkillRoot } : {}),
-        });
-        if (!removed.ok) {
-          return json(res, removed.error?.includes("注入宿主") ? 409 : 400, {
-            error: removed.error ?? removed.message,
-          });
-        }
-        if (realHost) operationalLog("info", "mcp_catalog_uninstall", {
-          catalogId: removed.catalogId,
-          name: removed.serverName,
-        });
-        return json(res, 200, {
-          ok: true,
-          message: removed.message,
-          ...(await mcpSettingsPayload(removed.servers)),
-        });
-      }
-
-      case "mcpSkills": {
-        if (!hostname || !isLoopbackHostname(hostname)) {
-          return json(res, 403, { error: "skill 开关仅本机（loopback）可用" });
-        }
-        if (!catalogSkillRoot) {
-          return json(res, 409, { error: "注入宿主未指定 skillsDir，拒绝写操作员 skill 目录" });
-        }
-        let skillBody: string;
-        try {
-          skillBody = await readBody(req, requestBodyMaxBytes);
-        } catch (error) {
-          return requestBodyFailure(res, error);
-        }
-        let skillParsed: { id?: unknown; enabled?: unknown };
-        try {
-          skillParsed = JSON.parse(skillBody);
-        } catch {
-          return badRequest(res, "Invalid JSON body");
-        }
-        if (typeof skillParsed.id !== "string" || !skillParsed.id.trim()) {
-          return badRequest(res, '"id" 必须是非空字符串');
-        }
-        if (typeof skillParsed.enabled !== "boolean") {
-          return badRequest(res, '"enabled" 必须是布尔值');
-        }
-        const index = await readSkillsIndex(catalogSkillRoot);
-        if (!index.skills[skillParsed.id]) {
-          return json(res, 404, { error: `未安装 skill ${skillParsed.id}` });
-        }
-        await setSkillEnabled(catalogSkillRoot, skillParsed.id, skillParsed.enabled);
-        if (realHost) operationalLog("info", "skill_toggled", { id: skillParsed.id, enabled: skillParsed.enabled });
-        return json(res, 200, {
-          ok: true,
-          id: skillParsed.id,
-          enabled: skillParsed.enabled,
-          ...(await mcpSettingsPayload()),
-        });
-      }
 
       /**
        * V-29 运行时白名单扩展。工作目录是工具写入圈禁根，这组端点等于在改
@@ -8916,159 +8430,16 @@ export function createUiServer(options: UiServerOptions = {}): UiServerHandle {
           admitProjectSelection,
         });
 
-      case "upload": {
-        /**
-         * V-34 上传：文件一律落进**工作目录之内**，而且只落在白名单声明过的
-         * 那些目录里。上传是宿主侧的写入（用户自己在写，不是 agent），所以
-         * 不走审批门；但写入边界一步都不能放松——它和工具的圈禁根是同一条线。
-         */
-        let body: string;
-        try {
-          body = await readBody(req, requestBodyMaxBytes);
-        } catch (error) {
-          return requestBodyFailure(res, error);
-        }
-        let parsed: { name?: string; data?: string; workdir?: string };
-        try {
-          parsed = JSON.parse(body);
-        } catch {
-          return badRequest(res, "Invalid JSON body");
-        }
-        if (typeof parsed.name !== "string" || !parsed.name.trim()) {
-          return badRequest(res, 'Missing or invalid "name" field');
-        }
-        if (typeof parsed.data !== "string") {
-          return badRequest(res, 'Missing or invalid "data" field (base64)');
-        }
-
-        // 默认值也必须 resolve：allowedWorkdirs 存的是规范化后的绝对路径，
-        // 而 options.workdir 可能是 `D:/a/b` 这种正斜杠写法——不归一的话
-        // 默认路径会过不了自己的白名单（实测踩到，单测因为 mkdtemp 本来就
-        // 返回规范化路径而没抓到）
-        const target = resolve(parsed.workdir || workdir);
-        if (!allowedWorkdirs.has(target)) {
-          return badRequest(res, `工作目录不在白名单内：${target}`);
-        }
-
-        // 文件名消毒：只留基名，剥掉一切分隔符与 `..`。
-        // 用户可控字符串直接拼路径是最经典的穿越面——这里不给它任何机会。
-        const safeName = basename(parsed.name).replace(/[\/:*?"<>|]/g, "_").replace(/^\.+/, "");
-        if (!safeName) return badRequest(res, "文件名无效");
-
-        let bytes: Buffer;
-        try {
-          bytes = Buffer.from(parsed.data, "base64");
-        } catch {
-          return badRequest(res, "data 不是合法的 base64");
-        }
-        if (bytes.length > UPLOAD_MAX_BYTES) {
-          return badRequest(
-            res,
-            `文件过大：${(bytes.length / 1_000_000).toFixed(1)}MB 超过 ${(UPLOAD_MAX_BYTES / 1_000_000).toFixed(0)}MB 上限`,
-          );
-        }
-
-        const dir = join(target, UPLOAD_SUBDIR);
-        const dest = join(dir, safeName);
-        // 双保险：消毒之后再验一次落点确实在目标目录内
-        if (!resolve(dest).startsWith(resolve(dir) + sep)) {
-          return badRequest(res, "文件名解析后逃出了上传目录");
-        }
-        try {
-          await mkdir(dir, { recursive: true });
-          await writeFile(dest, bytes);
-        } catch (err) {
-          return json(res, 500, { error: `写入失败：${err instanceof Error ? err.message : String(err)}` });
-        }
-
-        // 返回**相对工作目录**的路径——那正是 agent 的工具能直接用的形式
-        return json(res, 200, {
-          path: `${UPLOAD_SUBDIR}/${safeName}`,
-          absolutePath: dest,
-          bytes: bytes.length,
+      case "upload":
+      case "uploadDelete":
+        return handleUploadsRoute(route, req, res, {
+          workdir,
+          allowedWorkdirs,
+          requestBodyMaxBytes,
+          uploadMaxBytes: UPLOAD_MAX_BYTES,
+          uploadSubdir: UPLOAD_SUBDIR,
+          localPathTarget,
         });
-      }
-
-      case "uploadDelete": {
-        /**
-         * 附件清单里那一下 ✕：把还没发出去的附件从盘上删掉。
-         *
-         * 这不是一个任意删文件的端点，两道闸缺一不可：
-         *   ① 目标必须落在**白名单工作目录**之内（绝对路径逐一试
-         *      `resolveInWorkdir`，相对路径按 workdir 参数解析并验白名单，
-         *      与 filePreview 同一把尺）；
-         *   ② 解析结果必须落在该工作目录的 `uploads/` 子目录之内——
-         *      只许删上传落进去的东西，别的一个字节都不碰。
-         * 已被某次提交用掉的文件客户端不会再调这里；真撞上了（404/409）
-         * 客户端只做清单移除，盘上的留着。
-         */
-        let body: string;
-        try {
-          body = await readBody(req, requestBodyMaxBytes);
-        } catch (error) {
-          return requestBodyFailure(res, error);
-        }
-        let parsed: { path?: unknown; workdir?: unknown };
-        try {
-          parsed = JSON.parse(body);
-        } catch {
-          return badRequest(res, "Invalid JSON body");
-        }
-        if (typeof parsed.path !== "string" || !parsed.path.trim()) {
-          return badRequest(res, '缺少文件路径（path）');
-        }
-        const wanted = localPathTarget(parsed.path.trim());
-
-        let abs = "";
-        let uploadsRoot = "";
-        if (isAbsolute(wanted)) {
-          for (const root of allowedWorkdirs) {
-            try {
-              const candidate = resolveInWorkdir(root, wanted);
-              abs = candidate;
-              uploadsRoot = join(resolve(root), UPLOAD_SUBDIR);
-              break;
-            } catch { /* 不在这个白名单目录里，试下一个 */ }
-          }
-          if (!abs) {
-            return json(res, 403, { error: `路径不在任何白名单工作目录内：${wanted}` });
-          }
-        } else {
-          const root = resolve(
-            typeof parsed.workdir === "string" && parsed.workdir.trim() ? parsed.workdir : workdir,
-          );
-          if (!allowedWorkdirs.has(root)) {
-            return json(res, 403, { error: `工作目录不在白名单内：${root}` });
-          }
-          try {
-            abs = resolveInWorkdir(root, wanted);
-          } catch (err) {
-            return json(res, 403, { error: (err as Error).message });
-          }
-          uploadsRoot = join(root, UPLOAD_SUBDIR);
-        }
-
-        // 第二道闸：落点必须在 uploads/ 子目录之内（含 symlink 真实路径校验，
-        // resolveInWorkdir 已做；这里再按前缀复验一次子目录边界）
-        const resolvedUploads = resolve(uploadsRoot);
-        if (!resolve(abs).startsWith(resolvedUploads + sep)) {
-          return json(res, 403, { error: `只允许删除 ${UPLOAD_SUBDIR}/ 子目录内的文件` });
-        }
-        try {
-          const st = await stat(abs);
-          if (!st.isFile()) {
-            return json(res, 400, { error: "只删文件，不删目录" });
-          }
-        } catch {
-          return notFound(res, `File not found: ${wanted}`);
-        }
-        try {
-          await rm(abs);
-        } catch (err) {
-          return json(res, 500, { error: `删除失败：${err instanceof Error ? err.message : String(err)}` });
-        }
-        return json(res, 200, { deleted: true, path: relative(resolvedUploads, abs).split(sep).join("/") });
-      }
 
       case "extendBudget": {
         /**

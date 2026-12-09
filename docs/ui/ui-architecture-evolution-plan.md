@@ -94,8 +94,10 @@
 | Phase 3 | Wave 5-C 定时任务视图（`SchedulesView`，`#/schedules`，T9）迁 React 19 + CSS Modules | ✅ 已完成 | `636f4cd`：全仓 4 个独立路由视图 + 4 个互斥浮层 + 侧栏/右栏共 14 个 React 19 Islands 收官；327/327 单测 + Playwright 3.3s 4/4 全绿（已推送） |
 | Phase 3 | Wave 5-D 决策坞（`ActionDock`：4 态互斥审批/问答/计划/待命 + 顺带修复 `FilePreviewPanel` 宿主容器 `hidden` 契约）迁 React 19 + CSS Modules | ✅ 已完成 | `e767896`：15 个 React 19 Islands；修复 `initFilePreviewIsland` 闭态 `hidden=true` 防止窄中屏误拉 `#right-rail-scrim`；Vitest 329/329 + Playwright `approval`（7/7）+ `ui-layout-themes-islands`（4/4）全绿（已推送） |
 | Phase 3 | Wave 5-E 欢迎起步画廊（`StarterGallery`）+ 排队消息芯片（`QueueChips`）迁 React 19 + CSS Modules | ✅ 已完成 | `cd7fffb`：17 个 React 19 Islands；Vitest 18 文件 332/332 + Playwright `ui-layout-themes-islands`（4/4）全绿（已推送） |
-| Phase 3 | Wave 5-F 对话流主干（`ConversationStream`）迁 React 19 + CSS Modules | ✅ 已完成 | **18 个 React 19 Islands**（全仓主干视图/浮层/侧栏/右栏/决策坞/欢迎页/排队芯片/对话流全量覆盖）；保留 V-10 键控更新、流式就地刷新 `updateLiveNode`、折叠态保护与 `keepScrollAnchored` 贴底跟随；Vitest 19 文件 333/333 + Playwright `approval`（7/7）+ `ui-layout-themes-islands`（4/4）全绿 |
-| Phase 4 | 长期演进收尾（旧版回退路径按需下线 / `ui/server.ts` 剩余核心路由拆解） | ⏳ 可选深化 | 前端 18 个 React 19 Islands + Phase 4 真实浏览器门禁均已落地 |
+| Phase 3 | Wave 5-F 对话流主干（`ConversationStream`）迁 React 19 + CSS Modules | ✅ 已完成 | `3e5f76d`：18 个 React 19 Islands（全仓主干视图/浮层/侧栏/右栏/决策坞/欢迎页/排队芯片/对话流全量覆盖）；Vitest 19 文件 333/333 + Playwright `approval`（7/7）+ `ui-layout-themes-islands`（4/4）全绿（已推送） |
+| Phase 2 (深化) | P2-3e 领域路由拆分（第 4 批：`models-and-pricing` / `mcp-and-packs` / `uploads`） | ✅ 已完成 | 抽离 21 个路由（`ui/server.ts` 10,188 → **9,559 行**，累计瘦身 **5,227 行**，共 10 个独立路由模块）；`typecheck` + `build` + 297/297 服务端测试全绿 |
+| Phase 4 | 长期演进收尾（旧版回退路径按需下线 / `ui/server.ts` 剩余 run 生命周期路由拆解） | ⏳ 可选深化 | 前端 18 个 React 19 Islands + 后端 10 个路由模块 + Phase 4 真实浏览器门禁均已落地 |
+
 
 
 
