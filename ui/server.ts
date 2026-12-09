@@ -373,6 +373,7 @@ import { handleCampaignsRoute } from "./server/routes/campaigns.js";
 import { handleModelsAndPricingRoute } from "./server/routes/models-and-pricing.js";
 import { handleMcpAndPacksRoute } from "./server/routes/mcp-and-packs.js";
 import { handleUploadsRoute } from "./server/routes/uploads.js";
+import { handleRunControlsRoute } from "./server/routes/run-controls.js";
 export {
   APPROVAL_CANONICALIZATION_VERSION,
   APPROVAL_GRANT_POLICY_VERSION,
@@ -8311,52 +8312,6 @@ export function createUiServer(options: UiServerOptions = {}): UiServerHandle {
           getProcessExecutionStatus: () => processExecutionStatus,
         });
 
-      /**
-       * ----- 产物画廊 #/artifacts（section 3 + deck-stale）-----
-       * projectId → 项目内各白名单 workdir；workdir 查询只扫该目录。
-       * 缺参 400（与 cite-candidates 同口径）——不得静默落到宿主 cwd/产品仓空画廊。
-       */
-      case "artifactsList": {
-        let roots: string[] = [];
-        let projectId: string | null = null;
-        const askedProject = String(route.projectId ?? "").trim();
-        if (askedProject) {
-          const project = findProjectById(projects, askedProject);
-          if (!project) return notFound(res, `未知项目：${askedProject}`);
-          projectId = project.id;
-          roots = project.workdirs.filter((path) => allowedWorkdirs.has(path));
-        } else if (route.workdir) {
-          const listed = listedWorkdir(route.workdir);
-          if (!listed.ok) return json(res, listed.status, { error: listed.error });
-          roots = [listed.path];
-          projectId = findProjectByWorkdir(projects, listed.path)?.id ?? null;
-        } else {
-          return badRequest(res, "缺少工作目录（workdir）或项目（projectId）");
-        }
-
-        const latestByWorkdir = new Map<string, { id: string; at: number }>();
-        for (const run of runs.values()) {
-          const root = resolve(run.workdir ?? workdir);
-          const prev = latestByWorkdir.get(root);
-          if (!prev || run.createdAt > prev.at) {
-            latestByWorkdir.set(root, { id: run.id, at: run.createdAt });
-          }
-        }
-
-        const artifacts = [];
-        for (const root of roots) {
-          const runId = latestByWorkdir.get(root)?.id ?? null;
-          artifacts.push(...await collectWorkdirArtifactCards(root, runId));
-        }
-        artifacts.sort(compareArtifactCards);
-        return json(res, 200, {
-          projectId,
-          workdirs: roots,
-          artifacts,
-          deckStale: artifacts.some((card) => card.deckStale),
-        });
-      }
-
       case "workspaceGitGet":
       case "workspaceGitDiff":
       case "workspaceGitCheckout":
@@ -8398,15 +8353,6 @@ export function createUiServer(options: UiServerOptions = {}): UiServerHandle {
           hydrateArchive,
         });
 
-      case "runsList": {
-        // V-13：按 createdAt 降序。此前是插入顺序（最旧在上），而客户端提交后把
-        // 新任务 unshift 到顶——3 秒后一轮询它就从顶跳到底。
-        const list = [...runs.values()]
-          .sort((a, b) => b.createdAt - a.createdAt)
-          .map(runSummary);
-        return json(res, 200, list);
-      }
-
       /**
        * T9 定时任务端点。持久化 <workdir>/.agent-schedules.json（原子写）；
        * 到期触发与手动触发都走 createRunFromBody——与 POST /api/runs 同一条
@@ -8441,76 +8387,37 @@ export function createUiServer(options: UiServerOptions = {}): UiServerHandle {
           localPathTarget,
         });
 
-      case "extendBudget": {
-        /**
-         * 当场给执行谱系加一段 token/轮次跑道——不改 env、不重启宿主。
-         * 委托方痛点：长任务撞 AGENT_TOTAL_TOKEN_BUDGET 后只能「重启或另起」，
-         * 已写产物与正史都还在，却被文案逼去改环境变量。
-         */
-        const run = runs.get(route.runId);
-        if (!run) return notFound(res, `Run not found: ${route.runId}`);
-        if (run.archived) {
-          return json(res, 409, { error: "归档运行不能追加预算；请新建对话或从归档派生续跑" });
-        }
-        if (run.status === "running") {
-          return json(res, 409, { error: "运行进行中，请等这一轮结束再追加预算" });
-        }
-        if (!run.checkpoint?.runBudget) {
-          return json(res, 409, { error: "这次运行没有可追加的谱系预算（无检查点）" });
-        }
-        let body = "";
-        try {
-          body = await readBody(req, requestBodyMaxBytes);
-        } catch (error) {
-          return requestBodyFailure(res, error);
-        }
-        let parsed: { addTokens?: unknown; addTurns?: unknown } = {};
-        if (body.trim()) {
-          try {
-            parsed = JSON.parse(body);
-          } catch {
-            return badRequest(res, "Invalid JSON body");
-          }
-        }
-        const defaultAdd = maxTokensBudget ?? 2_000_000;
-        const addTokens =
-          typeof parsed.addTokens === "number" && Number.isFinite(parsed.addTokens) && parsed.addTokens > 0
-            ? Math.floor(parsed.addTokens)
-            : defaultAdd;
-        const addTurns =
-          typeof parsed.addTurns === "number" && Number.isFinite(parsed.addTurns) && parsed.addTurns > 0
-            ? Math.floor(parsed.addTurns)
-            : undefined;
-        // 单次追加上限：宿主默认的 5 倍，防误触一次加到天文数字
-        const tokenCap = defaultAdd * 5;
-        if (addTokens > tokenCap) {
-          return badRequest(res, `单次追加 token 不得超过 ${tokenCap}（宿主默认的 5 倍）`);
-        }
-        if (addTurns !== undefined && addTurns > 500) {
-          return badRequest(res, "单次追加轮次不得超过 500");
-        }
-        const before = { ...run.checkpoint.runBudget };
-        const after = extendSharedRunBudget(before, {
-          addTokens,
-          ...(addTurns !== undefined ? { addTurns } : {}),
+      case "artifactsList":
+      case "runsList":
+      case "extendBudget":
+      case "forkConversation":
+      case "rewindConversation":
+      case "messageQueue":
+      case "transcript":
+      case "trace":
+      case "stop":
+      case "deleteRun":
+        return handleRunControlsRoute(route, req, res, {
+          workdir,
+          historyRoot,
+          requestBodyMaxBytes,
+          maxTokensBudget,
+          allowedWorkdirs,
+          projects,
+          runs,
+          detachedArchiveFlushes,
+          listedWorkdir,
+          runSummary,
+          liveBudgetBlockReasonOf,
+          hydrateArchive,
+          snapshotConversationFork,
+          snapshotConversationRewind,
+          pushSyntheticEvent,
+          abortCampaignChildren,
+          abortStoredRun,
+          detachAndDisposeExecutionBroker,
+          broadcastLifecycleRemoval,
         });
-        run.checkpoint = { ...run.checkpoint, runBudget: after };
-        if (run.durableState?.budget) {
-          run.durableState = {
-            ...run.durableState,
-            budget: { ...after } as typeof run.durableState.budget,
-          };
-        }
-        // 下一轮装配会读 resumeBudget；没有也写一份，避免仍用旧上限
-        run.resumeBudget = { ...after };
-        return json(res, 200, {
-          runId: run.id,
-          before,
-          after,
-          continuationBlockReason: liveBudgetBlockReasonOf(run),
-          canContinue: liveBudgetBlockReasonOf(run) === null && run.status === "done",
-        });
-      }
 
       case "followUp": {
         const run = runs.get(route.runId);
@@ -9110,170 +9017,6 @@ export function createUiServer(options: UiServerOptions = {}): UiServerHandle {
         });
       }
 
-      case "forkConversation": {
-        const run = runs.get(route.runId);
-        if (!run) return notFound(res, `Run not found: ${route.runId}`);
-        let rawBody = "";
-        try {
-          rawBody = await readBody(req, requestBodyMaxBytes);
-        } catch (error) {
-          return requestBodyFailure(res, error);
-        }
-        if (rawBody.trim()) {
-          try {
-            JSON.parse(rawBody);
-          } catch {
-            return badRequest(res, "Invalid JSON body");
-          }
-        }
-        const child = await snapshotConversationFork(run);
-        return json(res, 200, {
-          runId: child.id,
-          continuedFrom: run.id,
-          rootRunId: child.rootRunId ?? run.id,
-          continuationMode: "snapshot",
-          started: false,
-          conversationTurn: child.conversationTurn,
-          run: runSummary(child),
-        });
-      }
-
-      case "rewindConversation": {
-        const run = runs.get(route.runId);
-        if (!run) return notFound(res, `Run not found: ${route.runId}`);
-        if (run.status === "running") {
-          return json(res, 409, { error: "对话还在跑，先停止再回退" });
-        }
-        let rawBody = "";
-        try {
-          rawBody = await readBody(req, requestBodyMaxBytes);
-        } catch (error) {
-          return requestBodyFailure(res, error);
-        }
-        let parsedBody: unknown = {};
-        if (rawBody.trim()) {
-          try {
-            parsedBody = JSON.parse(rawBody);
-          } catch {
-            return badRequest(res, "Invalid JSON body");
-          }
-        }
-        const parsed = parseRewindRequest(parsedBody);
-        if (!parsed.ok) return badRequest(res, parsed.error);
-        await hydrateArchive(run);
-        if (parsed.seq !== -1 && !run.events.some((e) => e.seq === parsed.seq)) {
-          return badRequest(res, `没有序号为 ${parsed.seq} 的消息`);
-        }
-        const { child, files } = await snapshotConversationRewind(run, parsed.seq, parsed.revertFiles);
-        return json(res, 200, {
-          runId: child.id,
-          continuedFrom: run.id,
-          rootRunId: child.rootRunId ?? run.id,
-          continuationMode: "rewind",
-          started: false,
-          conversationTurn: child.conversationTurn,
-          rewindFrom: child.rewindFrom,
-          ...(files ? { files } : {}),
-          run: runSummary(child),
-        });
-      }
-
-      /**
-       * 信息队列：取消排队中的消息。body 带 { index } 取消单条，空 body = 清空整队。
-       * 只管 messageQueue——steer 已注入的不可撤（它可能已进正史并发射了 steering
-       * 事件，假装能撤就是界面说谎）。变更落 message_queue_updated durable 事件，
-       * 刷新 / 重放后排队的终态由最后一条整表替换决定。
-       */
-      case "messageQueue": {
-        const run = runs.get(route.runId);
-        if (!run) return notFound(res, `Run not found: ${route.runId}`);
-        let rawBody = "";
-        try {
-          rawBody = await readBody(req, requestBodyMaxBytes);
-        } catch (error) {
-          return requestBodyFailure(res, error);
-        }
-        let index: number | undefined;
-        if (rawBody.trim()) {
-          let parsedQueue: { index?: unknown };
-          try {
-            parsedQueue = JSON.parse(rawBody);
-          } catch {
-            return badRequest(res, "Invalid JSON body");
-          }
-          if (parsedQueue.index !== undefined) {
-            if (!Number.isInteger(parsedQueue.index)) {
-              return badRequest(res, '"index" 必须是整数');
-            }
-            index = parsedQueue.index as number;
-          }
-        }
-        const queue = (run.messageQueue ??= []);
-        if (index !== undefined) {
-          if (index < 0 || index >= queue.length) {
-            return badRequest(res, `index ${index} 超出排队范围（当前 ${queue.length} 条）`);
-          }
-          queue.splice(index, 1);
-        } else {
-          queue.length = 0;
-        }
-        pushSyntheticEvent(run, "host", {
-          type: "message_queue_updated",
-          pending: [...queue],
-          at: Date.now(),
-        });
-        return json(res, 200, { runId: run.id, pending: [...queue] });
-      }
-
-      case "transcript": {
-        const run = runs.get(route.runId);
-        if (!run) return notFound(res, `Run not found: ${route.runId}`);
-        await hydrateArchive(run); // 归档 run 的正文在磁盘上，首次访问才读
-        // 按需拉：会话正文可达数 MB，不能进 SSE 缓冲（那会让每个晚订阅的
-        // 客户端都重放一遍）。这里只在用户真的切到对话视图时才付这笔代价。
-        // 按需拉：会话正文可达数 MB，不能进 SSE 缓冲。只给已封口段
-        // （loop done 才 push）；直播中 segments 为空是契约，不是丢了。
-        return json(res, 200, {
-          runId: run.id,
-          task: run.task,
-          sealedOnly: true,
-          segments: run.transcript,
-        });
-      }
-
-      case "trace": {
-        const run = runs.get(route.runId);
-        if (!run) return notFound(res, `Run not found: ${route.runId}`);
-        await hydrateArchive(run);
-        const dir = run.archiveDir ?? (historyRoot ? join(historyRoot, run.id) : null);
-        let spans: TraceSpan[] = [];
-        if (dir) {
-          // flush in-flight writer so just-finished runs expose their last spans
-          if (run.archiveWriter) await run.archiveWriter.flush();
-          const rows = await readArchivedTrace(dir);
-          spans = rows.filter(
-            (r): r is TraceSpan =>
-              !!r &&
-              typeof r === "object" &&
-              (r as TraceSpan).version === 1 &&
-              typeof (r as TraceSpan).spanId === "string",
-          ) as TraceSpan[];
-        }
-        const exported = exportRedactedTrace(spans);
-        return json(res, 200, {
-          runId: run.id,
-          ...exported,
-          playback: playbackSummary(spans),
-        });
-      }
-
-      /**
-       * 把模型正文里的“疑似路径”升级成链接之前，先做一次只读确认。
-       *
-       * 前端只负责语法初筛；这里按**该 run 自己的 workdir**解析并 stat，且只回
-       * 相对路径与 file/directory 两值。不存在、越界或特殊文件都返回 exists=false，
-       * 页面便继续把它画成普通行内代码，不制造一个点开必坏的假链接。
-       */
       case "inspectPaths":
       case "artifact":
       case "site":
@@ -9296,48 +9039,6 @@ export function createUiServer(options: UiServerOptions = {}): UiServerHandle {
           parsedUrl,
           allowedWorkdirs,
         });
-
-      /**
-       * 停止这次运行。
-       *
-       * **幂等**：已经结束的 run 返回 409 而不是假装停了——"我按了但它还在跑"
-       * 与"我按了它早就停了"是两件事，混成一个 200 会让人不知道自己那一下有没有用。
-       * 已挂起的审批与计划门由 finalizeRun 统一宣告过期，不在这里重复处理。
-       */
-      case "stop": {
-        const run = runs.get(route.runId);
-        if (!run) return notFound(res, `Run not found: ${route.runId}`);
-        if (run.status === "done") {
-          return json(res, 409, { error: "Run already finished" });
-        }
-        if (!run.abort) {
-          return json(res, 409, { error: "This run does not support stopping" });
-        }
-        abortCampaignChildren(run);
-        abortStoredRun(run);
-        return json(res, 200, { stopping: true });
-      }
-
-      case "deleteRun": {
-        const run = runs.get(route.runId);
-        if (!run) return notFound(res, `Run not found: ${route.runId}`);
-        if (run.status === "running") {
-          return json(res, 409, { error: "运行进行中，请先停止再删除" });
-        }
-        if (run.archiveWriter) {
-          const flush = run.archiveWriter.flush();
-          detachedArchiveFlushes.add(flush);
-          void flush.finally(() => detachedArchiveFlushes.delete(flush));
-        }
-        detachAndDisposeExecutionBroker(run);
-        runs.delete(run.id);
-        const dirRoot = historyRoot ?? (run.archiveDir ? dirname(run.archiveDir) : null);
-        if (dirRoot) {
-          void removeHistoryDir(dirRoot, run.id);
-        }
-        broadcastLifecycleRemoval(run.id);
-        return json(res, 200, { deleted: true, runId: run.id });
-      }
 
       case "lifecycleStream": {
         res.writeHead(200, {
