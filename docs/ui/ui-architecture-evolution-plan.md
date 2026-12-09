@@ -87,6 +87,6 @@
 | Phase 3 | Wave 3-B 右栏工作区文件树（`FileTree`，含噪音目录降噪折叠与 `@` 引用）迁 React 19 + CSS Modules | ✅ 已完成 | `1db2fa4`：复用 `file-tree.js` 全部纯函数层与展开态跨会话记忆；338/338 测试全绿（已推送） |
 | Phase 3 | Wave 3-C 工作区 Git 分支与 GitHub PR 芯片（`WorkspaceGitChip`，T24）迁 React 19 + CSS Modules | ✅ 已完成 | `99dc420`：复用 `workspace-git.js` + `github-pr.js` 纯函数层，含脏工作区切分支提示与 2s TTL 去重；340/340 测试全绿（已推送） |
 | Phase 3 | Wave 4-A 项目级产物画廊（`ArtifactsView`，`#/artifacts`）迁 React 19 + CSS Modules | ✅ 已完成 | `2967076`：复用 `artifacts.js` 纯函数层，含画册过期徽章与竞态保护；334/334 测试全绿（已推送） |
-| Phase 3 | Wave 4-B 文件预览停靠面板（`FilePreviewPanel`，T25）迁 React 19 + CSS Modules | ✅ 已完成 | 复用 `artifact-canvas.js` 沙箱预览体，支持 Esc 两级与右列联动；352/352 测试全绿 + `cross-app sync:ui` 验证通过 |
-| Phase 3 | Wave 5 主干收口（对话流 / 决策坞 Action Dock / 统一 Composer 迁 React 19） | ⏳ 下一步 | — |
-| Phase 4 | P4-1~P4-3 源码锁迁移 + Playwright 1440/900/640 × 4 主题回归门禁 | ⬜ 待开始 | 贯穿各阶段 |
+| Phase 3 | Wave 4-B 文件预览停靠面板（`FilePreviewPanel`，T25）迁 React 19 + CSS Modules | ✅ 已完成 | `a326752`：复用 `artifact-canvas.js` 沙箱预览体，支持 Esc 两级与右列联动；352/352 测试全绿（已推送） |
+| Phase 4 | P4-3 Playwright 1440/900/640 × 4 主题 + React 19 Islands 回归门禁（`eval/ui-layout-audit.ts`） | ✅ 已完成 | 真实 Chromium 巡检 3 视口 × 4 主题零溢出、暗色域表面亮度、空 listbox 无障碍与全部 React 19 Islands 挂载（3.3s 4/4 通过，已接入 CI `e2e-web`） |
+| Phase 3 | Wave 5 主干收口（对话流 / 决策坞 Action Dock / 统一 Composer 迁 React 19） | ⏳ 下一步 | 已有 Phase 4 浏览器门禁护航 |

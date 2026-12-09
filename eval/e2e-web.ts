@@ -29,6 +29,7 @@ import {
   type MockProviderHandle,
   type MockTurnScript,
 } from "./mock-provider.js";
+import { runUiLayoutThemesAudit } from "./ui-layout-audit.js";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SERVE_ENTRY = path.join(REPO_ROOT, "dist", "ui", "serve.js");
@@ -1185,6 +1186,32 @@ const scenarios: Scenario[] = [
       return { checks };
     },
   },
+  {
+    id: "ui-layout-themes-islands",
+    title: "UI 视口 × 4 主题与 React 19 Islands 回归门禁（Phase 4）",
+    guards: "1440/900/640 视口 × 4 主题零水平溢出、暗色域表面亮度、空 listbox 违规检查、React 19 Islands 挂载及核心浮层交互",
+    needsBrowser: true,
+    async run({ browser, keep }) {
+      const root = await mkdtemp(path.join(os.tmpdir(), "e2e-web-layout-"));
+      const workdir = path.join(root, "work");
+      const historyDir = path.join(root, "history");
+      await mkdir(workdir, { recursive: true });
+      await mkdir(historyDir, { recursive: true });
+      const mock = await startMockProvider({ scripts: [] });
+      const serve = await startServe(mock, workdir, historyDir);
+      const context = await browser.newContext();
+      const page = await context.newPage();
+      try {
+        const checks = await runUiLayoutThemesAudit(page, serve.baseUrl);
+        return { checks };
+      } finally {
+        await context.close().catch(() => {});
+        await serve.stop();
+        await mock.close();
+        if (!keep) await rm(root, { recursive: true, force: true }).catch(() => {});
+      }
+    },
+  },
 ];
 
 // ---------------------------------------------------------------- report
@@ -1262,7 +1289,8 @@ async function main(): Promise<void> {
   let browser: Browser | undefined;
   if (needsBrowser) {
     try {
-      browser = await chromium.launch({ headless: true });
+      const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?.trim() || undefined;
+      browser = await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}) });
     } catch (err) {
       console.error(
         "Playwright Chromium 不可用。CI/本机先跑：`npx playwright install chromium`\n" +
