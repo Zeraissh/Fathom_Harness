@@ -43,6 +43,17 @@ import {
   type PlanFace,
 } from "./islands/ActionDock";
 import {
+  StarterGallery,
+  type StarterGalleryLogic,
+  type StarterGalleryOpts,
+  type StarterGalleryStoreState,
+} from "./islands/StarterGallery";
+import {
+  QueueChips,
+  type QueueChipsLogic,
+  type QueueChipsStoreState,
+} from "./islands/QueueChips";
+import {
   SchedulesView,
   type ScheduleEntry,
   type SchedulePreset,
@@ -2672,6 +2683,101 @@ export function initActionDockIsland(
     render: renderPayload,
     clear() {
       renderPayload(null);
+    },
+    unmount() {
+      mounted.unmount();
+    },
+  };
+}
+
+export interface StarterGalleryIslandApi {
+  render(opts: StarterGalleryOpts | null): void;
+  clear(): void;
+  unmount(): void;
+}
+
+/**
+ * 供旧壳 `ui/public/shell/main.js` 调用的 React 19 欢迎起步画廊挂载入口（Phase 3 Wave 5-E）。
+ * 挂载在 `#starter-gallery`，承接 Code/Work 起步卡与设计模式模板目录，
+ * 复用 `app.js` 的 `CODE_STARTER_JOBS` / `WORK_STARTER_JOBS` / `DESIGN_MODE_TABS` / `DESIGN_LOOKS` 等纯函数数据。
+ */
+export function initStarterGalleryIsland(
+  rootEl: HTMLElement,
+  logic: StarterGalleryLogic,
+): StarterGalleryIslandApi {
+  rootEl.dataset.islandHost = "starter-gallery";
+  rootEl.innerHTML = "";
+
+  const store = createExternalStore<StarterGalleryStoreState>({
+    opts: null,
+  });
+
+  const renderOpts = (opts: StarterGalleryOpts | null) => {
+    if (!opts) {
+      store.setSnapshot({ opts: null });
+      return;
+    }
+    const catalogOpen = Boolean(opts.designModeActive || opts.workCatalogOpen);
+    rootEl.classList.toggle("starter-gallery--design", catalogOpen);
+    rootEl.classList.toggle("starter-gallery--jobs", !catalogOpen);
+    store.setSnapshot({ opts: { ...opts } });
+  };
+
+  const mounted = mountIsland(rootEl, <StarterGallery store={store} logic={logic} />);
+
+  return {
+    render: renderOpts,
+    clear() {
+      renderOpts(null);
+    },
+    unmount() {
+      mounted.unmount();
+    },
+  };
+}
+
+export interface QueueChipsIslandApi {
+  render(queuedMessages: readonly string[] | null | undefined, opts?: { insertNow?: boolean }): boolean;
+  clear(): void;
+  unmount(): void;
+}
+
+/**
+ * 供旧壳 `ui/public/shell/main.js` 调用的 React 19 排队/插队消息芯片挂载入口（Phase 3 Wave 5-E）。
+ * 挂载在 `#queue-chips`，复用 `app.js` 的 `paintConversationUserText` 与 `stripHostEditScopeChrome`。
+ */
+export function initQueueChipsIsland(
+  hostEl: HTMLElement,
+  logic: QueueChipsLogic,
+): QueueChipsIslandApi {
+  hostEl.dataset.islandHost = "queue-chips";
+  hostEl.innerHTML = "";
+
+  const store = createExternalStore<QueueChipsStoreState>({
+    messages: [],
+    insertNow: false,
+  });
+
+  const renderQueue = (
+    queuedMessages: readonly string[] | null | undefined,
+    opts: { insertNow?: boolean } = {},
+  ): boolean => {
+    const messages = Array.isArray(queuedMessages)
+      ? queuedMessages.map(String).filter((t) => t.trim())
+      : [];
+    const insertNow = opts.insertNow === true;
+    const hasContent = messages.length > 0 || insertNow;
+    hostEl.hidden = !hasContent;
+    store.setSnapshot({ messages, insertNow });
+    return hasContent;
+  };
+
+  const mounted = mountIsland(hostEl, <QueueChips store={store} logic={logic} />);
+
+  return {
+    render: renderQueue,
+    clear() {
+      renderQueue([], { insertNow: false });
     },
     unmount() {
       mounted.unmount();

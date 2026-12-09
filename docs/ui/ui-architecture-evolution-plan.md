@@ -92,6 +92,8 @@
 | Phase 3 | Wave 5-A 记忆面板（`MemoryPanel`，T5）迁 React 19 + CSS Modules | ✅ 已完成 | `0f83923`：复用 `memory-panel.js` + `core/markdown.js`，支持范围切换/进行中看板/空 listbox 无障碍守卫（已推送） |
 | Phase 3 | Wave 5-B 全局搜索（`GlobalSearchPanel`，T6）迁 React 19 + CSS Modules | ✅ 已完成 | `3db1246`：4 个互斥浮层 100% 完成 React 19 + CSS Modules 迁移；安全 JSX `<mark>` 高亮（已推送） |
 | Phase 3 | Wave 5-C 定时任务视图（`SchedulesView`，`#/schedules`，T9）迁 React 19 + CSS Modules | ✅ 已完成 | `636f4cd`：全仓 4 个独立路由视图 + 4 个互斥浮层 + 侧栏/右栏共 14 个 React 19 Islands 收官；327/327 单测 + Playwright 3.3s 4/4 全绿（已推送） |
-| Phase 3 | Wave 5-D 决策坞（`ActionDock`：4 态互斥审批/问答/计划/待命 + 顺带修复 `FilePreviewPanel` 宿主容器 `hidden` 契约）迁 React 19 + CSS Modules | ✅ 已完成 | **15 个 React 19 Islands**；`app.js` 新增 `setActionDockRenderer` 委托钩子，修复 `initFilePreviewIsland` 闭态 `hidden=true` 防止窄中屏误拉 `#right-rail-scrim`；Vitest 329/329 + Playwright `approval`（7/7）+ `ui-layout-themes-islands`（4/4）全绿 |
-| Phase 3 | Wave 5-E 主干收口（对话流 / 统一 Composer 迁 React 19 与旧壳清理） | ⏳ 下一阶段 | 已有 Phase 4 真实浏览器门禁（布局/主题 + 审批 E2E）护航 |
+| Phase 3 | Wave 5-D 决策坞（`ActionDock`：4 态互斥审批/问答/计划/待命 + 顺带修复 `FilePreviewPanel` 宿主容器 `hidden` 契约）迁 React 19 + CSS Modules | ✅ 已完成 | `e767896`：15 个 React 19 Islands；修复 `initFilePreviewIsland` 闭态 `hidden=true` 防止窄中屏误拉 `#right-rail-scrim`；Vitest 329/329 + Playwright `approval`（7/7）+ `ui-layout-themes-islands`（4/4）全绿（已推送） |
+| Phase 3 | Wave 5-E 欢迎起步画廊（`StarterGallery`）+ 排队消息芯片（`QueueChips`）迁 React 19 + CSS Modules | ✅ 已完成 | **17 个 React 19 Islands**；`app.js` 新增 `setStarterGalleryRenderer` 委托钩子，`shell/main.js` 双轨挂载并接入 `leaveWelcomeLayout`/`syncQueueChips`；Vitest 18 文件 332/332 + Playwright `ui-layout-themes-islands`（4/4）全绿 |
+| Phase 3 | Wave 5-F 对话流主干（`ConversationStream`）迁 React 19 与旧壳清理 | ⏳ 下一阶段 | 已有 Phase 4 真实浏览器门禁（布局/主题 + 审批 E2E）护航 |
+
 

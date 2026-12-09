@@ -1100,6 +1100,9 @@ function applyWorkspaceFace(next, { persist = true, refresh = true } = {}) {
   refreshWorkdirDependents();
 }
 
+let starterGalleryApi = null;
+let queueChipsApi = null;
+
 function paintEmptyState() {
   mainPanel.classList.add("is-welcome");
   // 欢迎页 = 右列内容驱动的一个上下文（二轮走查：欢迎页一律收起）
@@ -1141,7 +1144,8 @@ function leaveWelcomeLayout() {
   const gallery = document.getElementById("starter-gallery");
   if (gallery) {
     gallery.hidden = true;
-    gallery.innerHTML = "";
+    if (starterGalleryApi) starterGalleryApi.clear();
+    else gallery.innerHTML = "";
   }
   syncWelcomeComposerField();
 }
@@ -1284,10 +1288,13 @@ function getFilteredRuns() {
 
 let sidebarRunListApi = null;
 {
-  // Phase 3 Wave 2-B + 5-D：优先挂载 React 19 侧栏会话列表与决策坞（#action-dock）；未执行 ui:build 时无感回退旧版。
+  // Phase 3 Wave 2-B + 5-D + 5-E：优先挂载 React 19 侧栏会话列表、决策坞（#action-dock）、
+  // 欢迎起步画廊（#starter-gallery）与排队消息芯片（#queue-chips）；未执行 ui:build 时无感回退旧版。
   const runListMount = document.getElementById("run-list");
   const actionDockMount = document.getElementById("action-dock");
-  if (runListMount || actionDockMount) {
+  const starterGalleryMount = document.getElementById("starter-gallery");
+  const queueChipsMount = document.getElementById("queue-chips");
+  if (runListMount || actionDockMount || starterGalleryMount || queueChipsMount) {
     const coreIslandsUrl = "/web/islands.js";
     Promise.all([import(/* @vite-ignore */ coreIslandsUrl), import("/app.js")])
       .then(([islands, appMod]) => {
@@ -1316,8 +1323,39 @@ let sidebarRunListApi = null;
             appMod.setActionDockRenderer((payload) => actionDockApi.render(payload));
           }
         }
+        if (
+          starterGalleryMount &&
+          typeof islands.initStarterGalleryIsland === "function" &&
+          typeof appMod.setStarterGalleryRenderer === "function"
+        ) {
+          starterGalleryApi = islands.initStarterGalleryIsland(starterGalleryMount, {
+            CODE_STARTER_JOBS: appMod.CODE_STARTER_JOBS,
+            WORK_STARTER_JOBS: appMod.WORK_STARTER_JOBS,
+            WORK_MORE_DRAFTS: appMod.WORK_MORE_DRAFTS,
+            DESIGN_MODE_TABS: appMod.DESIGN_MODE_TABS,
+            DESIGN_LOOKS: appMod.DESIGN_LOOKS,
+            normalizeWorkspaceFace: appMod.normalizeWorkspaceFace,
+            designTabLabel: appMod.designTabLabel,
+            designSamplesForTab: appMod.designSamplesForTab,
+            designLookById: appMod.designLookById,
+            designSampleBlockedReason: appMod.designSampleBlockedReason,
+          });
+          if (starterGalleryApi) {
+            appMod.setStarterGalleryRenderer((opts) => starterGalleryApi.render(opts));
+            if (mainPanel?.classList.contains("is-welcome")) {
+              paintEmptyState();
+            }
+          }
+        }
+        if (queueChipsMount && typeof islands.initQueueChipsIsland === "function") {
+          queueChipsApi = islands.initQueueChipsIsland(queueChipsMount, {
+            paintConversationUserText: appMod.paintConversationUserText,
+            stripHostEditScopeChrome: appMod.stripHostEditScopeChrome,
+          });
+          if (queueChipsApi) syncQueueChips();
+        }
       })
-      .catch(() => { /* 未构建时回退旧版 renderRunList / patchApprovalRail */ });
+      .catch(() => { /* 未构建时回退旧版 renderRunList / patchApprovalRail / renderStarterGallery / renderQueueChips */ });
   }
 }
 
@@ -2382,9 +2420,12 @@ function syncComposer() {
  */
 function syncQueueChips() {
   const state = selectedRunId ? runStates.get(selectedRunId) : null;
-  const html = renderQueueChips(state?.queuedMessages ?? [], {
-    insertNow: composerMode?.mode === "running" && composerMode.kind === "steer",
-  });
+  const insertNow = composerMode?.mode === "running" && composerMode.kind === "steer";
+  if (queueChipsApi) {
+    queueChipsApi.render(state?.queuedMessages ?? [], { insertNow });
+    return;
+  }
+  const html = renderQueueChips(state?.queuedMessages ?? [], { insertNow });
   queueChips.innerHTML = html;
   queueChips.hidden = !html;
 }

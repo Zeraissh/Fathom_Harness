@@ -1,0 +1,6 @@
+/* Phase 3 Wave 5-E: QueueChips CSS Module.
+ * 复用全站 semantic tokens 与 legacy .queue-chips / .queue-chip / .insert-now-btn 样式规则。 */
+
+.host {
+  display: contents;
+}

@@ -105,8 +105,10 @@ export async function runUiLayoutThemesAudit(
       "global-search",
       "memory-panel",
       "notifications",
+      "queue-chips",
       "schedules",
       "settings",
+      "starter-gallery",
     ];
     const missingIslands = expectedIslands.filter((k) => !mountedIslands.includes(k));
     checks.push({

@@ -1,0 +1,6 @@
+/* Phase 3 Wave 5-E: StarterGallery CSS Module.
+ * 复用全站 semantic tokens 与 legacy .starter-gallery / .starter-tiles / .design-sample-row 布局规则。 */
+
+.host {
+  display: contents;
+}

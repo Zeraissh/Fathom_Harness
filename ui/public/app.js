@@ -12336,8 +12336,23 @@ function renderJobTile({ title, hint, attrs }) {
   );
 }
 
+let starterGalleryRenderer = null;
+
+/**
+ * 注册 React 19 欢迎起步画廊（#starter-gallery）渲染器（Phase 3 Wave 5-E）。
+ * 传入 null 恢复旧版命令式渲染路径。
+ * @param {((opts: any) => void) | null} fn
+ */
+export function setStarterGalleryRenderer(fn) {
+  starterGalleryRenderer = typeof fn === "function" ? fn : null;
+}
+
 /** 模板 + 作业清单，画在 #starter-gallery。 */
 export function renderStarterGallery(opts = {}) {
+  if (starterGalleryRenderer) {
+    starterGalleryRenderer(opts);
+    return;
+  }
   const root = document.getElementById("starter-gallery");
   if (!root) return;
   const catalogOpen = Boolean(opts.designModeActive || opts.workCatalogOpen);
