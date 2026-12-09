@@ -76,6 +76,7 @@
 | Phase 2 | P2-2 抽离 `ui/server/run-helpers.ts`（预算/审批/计划/检查点/序列化） | ✅ 已完成 | `1930dcd`：抽离 28 个纯领域函数（13,428 → 12,896 行，已推送） |
 | Phase 2 | P2-3a 抽离 `ui/server/types.ts`（解除路由模块对 `StoredRun` 等核心类型的循环依赖） | ✅ 已完成 | `ff2e44d`：抽离 621 行（12,896 → 12,275 行，已推送） |
 | Phase 2 | P2-3b 领域路由拆分（第 1 批：`ui/server/routes/export-and-preview.ts`） | ✅ 已完成 | `20eabb6`：抽离 12 个导出/预览/模板路由（12,275 → 11,631 行，已推送） |
-| Phase 2 | P2-3c 领域路由拆分（第 2 批：`workspace-git.ts` + `interventions.ts`） | ✅ 已完成 | 抽离 14 个工作区/Git/PR 与人机干预路由（11,631 → 10,877 行），累计已瘦身 3,909 行；6 组测试 33/33 全绿 |
-| Phase 3 | Wave 1~5 结合 P2（T22–T27）逐模块迁移 | ⏳ 可启动 | 推荐下一步切入 Wave 1（命令面板 / 通知中心 / 设置弹窗迁 React 19），后续可与 `ui/server` 剩余路由交替推进 |
+| Phase 2 | P2-3c 领域路由拆分（第 2 批：`workspace-git.ts` + `interventions.ts`） | ✅ 已完成 | `4c54ae6`：抽离 14 个工作区/Git/PR 与人机干预路由（11,631 → 10,877 行） |
+| Phase 2 | P2-3d 领域路由拆分（第 3 批：`workdirs-and-projects` / `campaigns` / `memory-and-search` / `schedules`） | ✅ 已完成 | 抽离 23 个路由（10,877 → 10,185 行，累计瘦身 **4,601 行**，已拆出 13 个模块）；7 组测试 94/94 全绿 |
+| Phase 3 | Wave 1~5 结合 P2（T22–T27）逐模块迁移 | ⏳ 推荐下一步 | 切入 Wave 1（命令面板 / 通知中心 / 设置弹窗迁 React 19 + CSS Modules） |
 | Phase 4 | P4-1~P4-3 源码锁迁移 + Playwright 回归门禁 | ⬜ 待开始 | 贯穿各阶段 |

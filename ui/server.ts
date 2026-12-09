@@ -366,6 +366,10 @@ import {
 import { handleExportPreviewRoute } from "./server/routes/export-and-preview.js";
 import { handleWorkspaceGitRoute } from "./server/routes/workspace-git.js";
 import { handleInterventionsRoute } from "./server/routes/interventions.js";
+import { handleMemorySearchRoute } from "./server/routes/memory-and-search.js";
+import { handleSchedulesRoute } from "./server/routes/schedules.js";
+import { handleWorkdirsProjectsRoute } from "./server/routes/workdirs-and-projects.js";
+import { handleCampaignsRoute } from "./server/routes/campaigns.js";
 export {
   APPROVAL_CANONICALIZATION_VERSION,
   APPROVAL_GRANT_POLICY_VERSION,
@@ -8743,426 +8747,55 @@ export function createUiServer(options: UiServerOptions = {}): UiServerHandle {
        * 与「宿主声明」同一信任级。非 loopback 一律 403（host 白名单放行的
        * 远程来源也不行，这条线与 origin 边界相互独立）。
        */
-      case "workdirsList": {
-        if (!hostname || !isLoopbackHostname(hostname)) {
-          return json(res, 403, { error: "工作目录管理仅本机（loopback）可用" });
-        }
-        return json(res, 200, {
-          workdirs: [...allowedWorkdirs],
-          source: { env: [...envWorkdirs], stored: [...runtimeWorkdirs] },
+      case "workdirsList":
+      case "workdirAdd":
+      case "designDraftsWorkdir":
+      case "workdirRemove":
+      case "projectsList":
+      case "projectCreate":
+      case "projectPatch":
+      case "projectRemove":
+        return handleWorkdirsProjectsRoute(route, req, res, {
+          workdir,
+          designDraftsDir,
+          hostname,
+          requestBodyMaxBytes,
+          realHost,
+          envWorkdirs,
+          runtimeWorkdirs,
+          allowedWorkdirs,
+          getProjects: () => projects,
+          setProjects: (next) => { projects = next; },
+          scheduleEntries,
+          persistRuntimeWorkdirs,
+          persistProjects,
+          workdirInFlight,
         });
-      }
 
-      case "workdirAdd": {
-        if (!hostname || !isLoopbackHostname(hostname)) {
-          return json(res, 403, { error: "工作目录管理仅本机（loopback）可用" });
-        }
-        let body: string;
-        try {
-          body = await readBody(req, requestBodyMaxBytes);
-        } catch (error) {
-          return requestBodyFailure(res, error);
-        }
-        let parsed: { path?: unknown };
-        try {
-          parsed = JSON.parse(body);
-        } catch {
-          return badRequest(res, "Invalid JSON body");
-        }
-        if (typeof parsed.path !== "string" || !parsed.path.trim()) {
-          return badRequest(res, '缺少目录路径（path）');
-        }
-        const raw = parsed.path.trim();
-        if (!isAbsolute(raw)) {
-          return badRequest(res, `需要绝对路径：${raw}`);
-        }
-        const asked = resolve(raw);
-        let st;
-        try {
-          st = await stat(asked);
-        } catch {
-          return notFound(res, `目录不存在：${asked}`);
-        }
-        if (!st.isDirectory()) {
-          return badRequest(res, `不是目录：${asked}`);
-        }
-        // 软链接/junction 归一：落进集合的必须是真实路径形态，否则同一个
-        // 目录能以两个名字各占一条白名单（比对口径是字符串精确相等）
-        let canonical: string;
-        try {
-          canonical = resolve(await realpath(asked));
-        } catch {
-          canonical = asked;
-        }
-        if (allowedWorkdirs.has(canonical)) {
-          return json(res, 200, {
-            added: false,
-            workdir: canonical,
-            workdirs: [...allowedWorkdirs],
-            source: { env: [...envWorkdirs], stored: [...runtimeWorkdirs] },
-          });
-        }
-        runtimeWorkdirs.add(canonical);
-        allowedWorkdirs.add(canonical);
-        try {
-          persistRuntimeWorkdirs();
-        } catch (error) {
-          // 落盘失败就回滚内存态——否则界面以为加成功了，重启后又消失
-          runtimeWorkdirs.delete(canonical);
-          allowedWorkdirs.delete(canonical);
-          return json(res, 500, {
-            error: `工作目录清单写盘失败：${error instanceof Error ? error.message : String(error)}`,
-          });
-        }
-        if (realHost) {
-          operationalLog("info", "workdir_added", { workdir: canonical });
-        }
-        return json(res, 200, {
-          added: true,
-          workdir: canonical,
-          workdirs: [...allowedWorkdirs],
-          source: { env: [...envWorkdirs], stored: [...runtimeWorkdirs] },
+      case "campaignsList":
+      case "campaignGet":
+      case "campaignCreate":
+      case "campaignTranscript":
+      case "campaignMailbox":
+      case "campaignChildCancel":
+        return handleCampaignsRoute(route, req, res, {
+          workdir,
+          requestBodyMaxBytes,
+          campaignStore,
+          runs,
+          admitProjectSelection,
+          persistCampaign,
+          createRunFromBody: (parsed, extras) => createRunFromBody(parsed as Parameters<typeof createRunFromBody>[0], extras as Parameters<typeof createRunFromBody>[1]),
+          upsertCampaignChild,
+          hydrateArchive,
+          mailboxFor,
+          persistMailbox,
+          abortStoredRun,
+          pushSyntheticEvent,
+          refreshExecutionHealth,
+          isExecutionHealthy: () => executionHealthy,
+          getProcessExecutionStatus: () => processExecutionStatus,
         });
-      }
-
-      /**
-       * 设计模式稿目录：mkdir + 加入白名单。当前目录是宿主仓库才建议切过去；
-       * 用户已选别的目录不抢。
-       */
-      case "designDraftsWorkdir": {
-        if (!hostname || !isLoopbackHostname(hostname)) {
-          return json(res, 403, { error: "工作目录管理仅本机（loopback）可用" });
-        }
-        let body: string;
-        try {
-          body = await readBody(req, requestBodyMaxBytes);
-        } catch (error) {
-          return requestBodyFailure(res, error);
-        }
-        let parsed: { currentWorkdir?: unknown };
-        try {
-          parsed = JSON.parse(body || "{}");
-        } catch {
-          return badRequest(res, "Invalid JSON");
-        }
-        const currentRaw = typeof parsed.currentWorkdir === "string" ? parsed.currentWorkdir.trim() : "";
-        let currentAbs = currentRaw ? resolve(currentRaw) : "";
-        if (currentAbs && !allowedWorkdirs.has(currentAbs)) {
-          const hit = [...allowedWorkdirs].find((w) => sameWorkdirPath(w, currentAbs));
-          currentAbs = hit ?? "";
-        }
-        try {
-          await mkdir(designDraftsDir, { recursive: true });
-        } catch (err) {
-          return json(res, 500, {
-            error: `无法创建设计稿目录：${(err as Error).message ?? String(err)}`,
-          });
-        }
-        let canonical = designDraftsDir;
-        try {
-          canonical = resolve(await realpath(designDraftsDir));
-        } catch {
-          canonical = resolve(designDraftsDir);
-        }
-        const already = allowedWorkdirs.has(canonical);
-        if (!already) {
-          runtimeWorkdirs.add(canonical);
-          allowedWorkdirs.add(canonical);
-          try {
-            persistRuntimeWorkdirs();
-          } catch (error) {
-            runtimeWorkdirs.delete(canonical);
-            allowedWorkdirs.delete(canonical);
-            return json(res, 500, {
-              error: `工作目录清单写盘失败：${error instanceof Error ? error.message : String(error)}`,
-            });
-          }
-        }
-        let currentIsHarness = false;
-        const probe = currentAbs || workdir;
-        try {
-          currentIsHarness = isHarnessPackageName(
-            packageNameFromJson(await readFile(join(probe, "package.json"), "utf8")),
-          );
-        } catch { /* 没有 package.json 就不是宿主仓库 */ }
-        const decision = decideDesignDraftsSelection({
-          currentWorkdir: currentAbs || null,
-          draftsDir: canonical,
-          currentIsHarness,
-        });
-        return json(res, 200, {
-          workdir: canonical,
-          added: !already,
-          select: decision.select,
-          reason: decision.reason,
-          workdirs: [...allowedWorkdirs],
-        });
-      }
-
-      case "workdirRemove": {
-        if (!hostname || !isLoopbackHostname(hostname)) {
-          return json(res, 403, { error: "工作目录管理仅本机（loopback）可用" });
-        }
-        let body: string;
-        try {
-          body = await readBody(req, requestBodyMaxBytes);
-        } catch (error) {
-          return requestBodyFailure(res, error);
-        }
-        let parsed: { path?: unknown };
-        try {
-          parsed = JSON.parse(body);
-        } catch {
-          return badRequest(res, "Invalid JSON body");
-        }
-        if (typeof parsed.path !== "string" || !parsed.path.trim()) {
-          return badRequest(res, '缺少目录路径（path）');
-        }
-        const target = resolve(parsed.path.trim());
-        if (envWorkdirs.has(target)) {
-          return json(res, 403, {
-            error: "该目录由宿主启动时声明（默认工作目录或 AGENT_UI_WORKDIRS），不能从界面删除；要移除请改启动配置",
-          });
-        }
-        if (!runtimeWorkdirs.has(target)) {
-          return notFound(res, `不在运行时添加的目录列表里：${target}`);
-        }
-        if (workdirInFlight(target)) {
-          return json(res, 409, { error: `有正在运行的对话在使用该目录，不能删除：${target}` });
-        }
-        runtimeWorkdirs.delete(target);
-        allowedWorkdirs.delete(target);
-        try {
-          persistRuntimeWorkdirs();
-        } catch (error) {
-          runtimeWorkdirs.add(target);
-          allowedWorkdirs.add(target);
-          return json(res, 500, {
-            error: `工作目录清单写盘失败：${error instanceof Error ? error.message : String(error)}`,
-          });
-        }
-        if (realHost) {
-          operationalLog("info", "workdir_removed", { workdir: target });
-        }
-        return json(res, 200, {
-          removed: true,
-          workdir: target,
-          workdirs: [...allowedWorkdirs],
-          source: { env: [...envWorkdirs], stored: [...runtimeWorkdirs] },
-        });
-      }
-
-      case "projectsList": {
-        if (!hostname || !isLoopbackHostname(hostname)) {
-          return json(res, 403, { error: "项目管理仅本机（loopback）可用" });
-        }
-        return json(res, 200, { projects });
-      }
-
-      case "projectCreate": {
-        if (!hostname || !isLoopbackHostname(hostname)) {
-          return json(res, 403, { error: "项目管理仅本机（loopback）可用" });
-        }
-        let body: string;
-        try {
-          body = await readBody(req, requestBodyMaxBytes);
-        } catch (error) {
-          return requestBodyFailure(res, error);
-        }
-        let parsed: unknown;
-        try {
-          parsed = JSON.parse(body);
-        } catch {
-          return badRequest(res, "Invalid JSON body");
-        }
-        const write = parseProjectWrite(parsed, allowedWorkdirs);
-        if (!write.ok) return json(res, write.status ?? 400, { error: write.error });
-        const overlap = overlappingProjectWorkdirs(projects, write.workdirs);
-        if (overlap.length) {
-          return json(res, 400, { error: `这些目录已属于另一个项目：${overlap.join(" | ")}` });
-        }
-        const record = createProjectRecord(write);
-        projects = [...projects, record];
-        try {
-          persistProjects();
-        } catch (error) {
-          projects = projects.filter((p) => p.id !== record.id);
-          return json(res, 500, {
-            error: `项目清单写盘失败：${error instanceof Error ? error.message : String(error)}`,
-          });
-        }
-        if (realHost) operationalLog("info", "project_created", { id: record.id, name: record.name });
-        return json(res, 200, { project: record });
-      }
-
-      case "projectPatch": {
-        if (!hostname || !isLoopbackHostname(hostname)) {
-          return json(res, 403, { error: "项目管理仅本机（loopback）可用" });
-        }
-        const existing = findProjectById(projects, route.id);
-        if (!existing) return notFound(res, `未知项目：${route.id}`);
-        let body: string;
-        try {
-          body = await readBody(req, requestBodyMaxBytes);
-        } catch (error) {
-          return requestBodyFailure(res, error);
-        }
-        let parsed: unknown;
-        try {
-          parsed = JSON.parse(body);
-        } catch {
-          return badRequest(res, "Invalid JSON body");
-        }
-        const patch = parseProjectPatch(parsed, allowedWorkdirs);
-        if (!patch.ok) return json(res, patch.status ?? 400, { error: patch.error });
-        const nextWorkdirs = patch.workdirs ?? existing.workdirs;
-        const nextPrimary = patch.primaryWorkdir ?? existing.primaryWorkdir;
-        if (!nextWorkdirs.includes(nextPrimary)) {
-          return json(res, 400, { error: "primaryWorkdir 必须是 workdirs 中的一项" });
-        }
-        const overlap = overlappingProjectWorkdirs(projects, nextWorkdirs, existing.id);
-        if (overlap.length) {
-          return json(res, 400, { error: `这些目录已属于另一个项目：${overlap.join(" | ")}` });
-        }
-        const updated: Project = {
-          ...existing,
-          ...(patch.name !== undefined ? { name: patch.name } : {}),
-          workdirs: nextWorkdirs,
-          primaryWorkdir: nextPrimary,
-        };
-        const previous = projects;
-        projects = projects.map((p) => (p.id === existing.id ? updated : p));
-        try {
-          persistProjects();
-        } catch (error) {
-          projects = previous;
-          return json(res, 500, {
-            error: `项目清单写盘失败：${error instanceof Error ? error.message : String(error)}`,
-          });
-        }
-        if (realHost) operationalLog("info", "project_updated", { id: updated.id });
-        return json(res, 200, { project: updated });
-      }
-
-      case "projectRemove": {
-        if (!hostname || !isLoopbackHostname(hostname)) {
-          return json(res, 403, { error: "项目管理仅本机（loopback）可用" });
-        }
-        const existing = findProjectById(projects, route.id);
-        if (!existing) return notFound(res, `未知项目：${route.id}`);
-        const previous = projects;
-        projects = projects.filter((p) => p.id !== existing.id);
-        try {
-          persistProjects();
-        } catch (error) {
-          projects = previous;
-          return json(res, 500, {
-            error: `项目清单写盘失败：${error instanceof Error ? error.message : String(error)}`,
-          });
-        }
-        if (realHost) operationalLog("info", "project_removed", { id: existing.id });
-        return json(res, 200, { removed: true, id: existing.id });
-      }
-
-      case "campaignsList": {
-        return json(res, 200, { campaigns: [...campaignStore.values()] });
-      }
-
-      case "campaignGet": {
-        const meta = campaignStore.get(route.id);
-        if (!meta) return notFound(res, `未知战役：${route.id}`);
-        return json(res, 200, { campaign: meta });
-      }
-
-      case "campaignCreate": {
-        await refreshExecutionHealth(true);
-        if (!executionHealthy) {
-          return json(res, 503, {
-            error:
-              `Required command isolation is unavailable: ${processExecutionStatus.probe.reason ?? "backend probe failed"}`,
-            executionIsolation: processExecutionStatus,
-          });
-        }
-        let body: string;
-        try {
-          body = await readBody(req, requestBodyMaxBytes);
-        } catch (error) {
-          return requestBodyFailure(res, error);
-        }
-        let parsed: RunCreateBody;
-        try {
-          parsed = JSON.parse(body);
-        } catch {
-          return badRequest(res, "Invalid JSON body");
-        }
-        const outcome = await createRunFromBody({ ...parsed, campaign: true });
-        return jsonAdmission(res, outcome);
-      }
-
-      case "campaignTranscript": {
-        const meta = campaignStore.get(route.id);
-        if (!meta) return notFound(res, `未知战役：${route.id}`);
-        const parts = meta.children
-          .map((child) => {
-            const childRun = runs.get(child.runId);
-            if (!childRun) return null;
-            return {
-              runId: childRun.id,
-              title: child.title,
-              createdAt: childRun.createdAt,
-              transcript: childRun.transcript,
-            };
-          })
-          .filter((p): p is NonNullable<typeof p> => p !== null)
-          .sort((a, b) => a.createdAt - b.createdAt);
-        return json(res, 200, {
-          campaignId: meta.id,
-          directorRunId: meta.directorRunId,
-          parts,
-        });
-      }
-
-      case "campaignMailbox": {
-        const meta = campaignStore.get(route.id);
-        if (!meta) return notFound(res, `未知战役：${route.id}`);
-        return json(res, 200, { actions: mailboxFor(route.id, route.childRunId) });
-      }
-
-      case "campaignChildCancel": {
-        const meta = campaignStore.get(route.id);
-        if (!meta) return notFound(res, `未知战役：${route.id}`);
-        const child = runs.get(route.childRunId);
-        if (!child || child.campaignId !== route.id) {
-          return notFound(res, `未知子对话：${route.childRunId}`);
-        }
-        if (child.status === "done") {
-          return json(res, 409, { error: "子对话已经结束" });
-        }
-        persistMailbox(route.id, child.id, {
-          at: Date.now(),
-          action: "cancel",
-          task: "委托方取消子对话",
-          artifacts: [],
-        });
-        upsertCampaignChild(route.id, {
-          runId: child.id,
-          title: meta.children.find((c) => c.runId === child.id)?.title ?? child.title ?? "子对话",
-          status: "cancelled",
-          pack: child.packName ?? null,
-        });
-        abortStoredRun(child);
-        const director = runs.get(meta.directorRunId);
-        if (director) {
-          pushSyntheticEvent(director, "host", {
-            type: "campaign_child",
-            runId: child.id,
-            title: meta.children.find((c) => c.runId === child.id)?.title ?? child.title ?? "子对话",
-            status: "cancelled",
-            at: Date.now(),
-          });
-        }
-        return json(res, 200, { stopping: true, runId: child.id });
-      }
 
       /**
        * ----- 产物画廊 #/artifacts（section 3 + deck-stale）-----
@@ -9234,179 +8867,22 @@ export function createUiServer(options: UiServerOptions = {}): UiServerHandle {
           recapFromRunEvents,
         });
 
-      case "memoryList": {
-        /**
-         * T5 记忆面板：默认 current = 当前项目 + 全局教训 + 进行中看板。
-         * 目录不存在 = 还没有记忆，返回空列表而不是报错（与 MemoryStore.list 同口径）。
-         */
-        let targetWorkdir = workdir;
-        if (route.workdir) {
-          const listed = listedWorkdir(route.workdir);
-          if (!listed.ok) return json(res, listed.status, { error: listed.error });
-          targetWorkdir = listed.path;
-        }
-        const memDir = resolveMemoryDir(targetWorkdir);
-        const store = memDir === defaultMemoryDir ? defaultMemoryStore : new MemoryStore(memDir);
-        const shared = isSharedMemoryDir(targetWorkdir, memDir);
-        const projectId = projectIdForWorkdir(targetWorkdir);
-        const project = resolveProjectSlug(targetWorkdir, projectId);
-        const annotated = await annotateMemoryEntries(store, targetWorkdir, projectId);
-        const visible = route.scope === "all"
-          ? annotated
-          : annotated.filter((entry) => entry.scope !== "other");
-        const withMtime = await Promise.all(
-          visible.map(async (entry) => {
-            let mtimeMs: number | null = null;
-            try {
-              mtimeMs = (await stat(join(memDir, entry.name))).mtimeMs;
-            } catch { /* 列出后被并发删掉：mtime 降级为 null，不拖垮整个列表 */ }
-            return { name: entry.name, summary: entry.summary, sizeBytes: entry.sizeBytes, scope: entry.scope, mtimeMs };
-          }),
-        );
-        const status = await readProjectStatus(store, targetWorkdir, shared, projectId);
-        return json(res, 200, {
-          dir: memDir,
-          project,
-          shared,
-          status,
-          entries: withMtime,
+      case "memoryList":
+      case "memoryRead":
+      case "searchRuns":
+      case "runChanges":
+        return handleMemorySearchRoute(route, req, res, {
+          workdir,
+          historyRoot,
+          defaultMemoryDir,
+          defaultMemoryStore,
+          memoryReadMaxBytes: MEMORY_READ_MAX_BYTES,
+          allowedWorkdirs,
+          runs,
+          listedWorkdir,
+          projectIdForWorkdir,
+          hydrateArchive,
         });
-      }
-
-      case "memoryRead": {
-        /**
-         * T5 单条记忆全文（只读）。名字已在路由层按 MemoryStore.NAME_RE 校验
-         * （含嵌套路径）；resolvePath 再做一次逃逸校验（双保险）。
-         */
-        let content: string;
-        try {
-          content = await defaultMemoryStore.read(route.name);
-        } catch (error) {
-          const code = (error as NodeJS.ErrnoException | null)?.code;
-          if (code === "ENOENT") return notFound(res, `Memory not found: ${route.name}`);
-          return badRequest(res, error instanceof Error ? error.message : String(error));
-        }
-        const sizeBytes = Buffer.byteLength(content, "utf8");
-        let truncated = false;
-        if (sizeBytes > MEMORY_READ_MAX_BYTES) {
-          content = utf8SafeHead(content, MEMORY_READ_MAX_BYTES);
-          truncated = true;
-        }
-        return json(res, 200, { name: route.name, content, sizeBytes, truncated });
-      }
-
-      case "searchRuns": {
-        /**
-         * T6 全局搜索：历史档案的标题（meta.task）+ 正文（transcript.jsonl）
-         * 大小写不敏感子串匹配。只读；无历史根（注入 modelClient 的测试宿主
-         * 缺省不落盘）时返回空结果而不是报错，与 memoryList 同口径。
-         */
-        const query = route.query.trim();
-        if (query.length < SEARCH_MIN_QUERY_CHARS) {
-          return badRequest(res, `Query must be at least ${SEARCH_MIN_QUERY_CHARS} characters`);
-        }
-        if (!historyRoot) {
-          return json(res, 200, { query, results: [], truncatedRuns: false });
-        }
-        let limit = SEARCH_DEFAULT_LIMIT;
-        if (route.limit !== null) {
-          const parsed = Number(route.limit);
-          if (Number.isInteger(parsed) && parsed >= 1) {
-            limit = Math.min(parsed, SEARCH_MAX_LIMIT);
-          }
-        }
-        return json(res, 200, await searchRunHistory(historyRoot, query, limit));
-      }
-
-      /**
-       * T8 变更审查：这次运行**成功**触碰了哪些文件。
-       *
-       * 数据源是 run 的事件流（在飞 run 的内存缓冲 / 归档 run 的 events.jsonl，
-       * hydrateArchive 统一成同一份），只聚合 write_file / write_pptx / edit_file 的 tool_call
-       * 入参路径——bash 写盘从入参读不出路径，宁缺勿假。
-       *
-       * ★ T28：口径与客户端 `deriveTouchedFiles` 逐条同义（成功才算、verifier 段
-       * 不算、路径归一），理由见 collectTouchedPaths 的注释。此前两侧不同，
-       * 同一个 run 在 T8 与 T7 上给出两个数字而两处都写"改了 N 个文件"。
-       *
-       * 圈禁与产物取件同一条纪律：路径按**该 run 自己的 workdir** 用
-       * resolveInWorkdir 解析；越界路径（含 workdir 已被删导致无法校验）标
-       * outOfScope: true，不 stat、不提供 git 信息，前端因此不给预览。
-       * git 是增强不是门槛：非仓库 / git 不可用 / 单文件探针超 3 秒，一律
-       * 静默降级为 git: null。
-       */
-      case "runChanges": {
-        const run = runs.get(route.runId);
-        if (!run) return notFound(res, `Run not found: ${route.runId}`);
-        await hydrateArchive(run); // 归档 run 的事件在磁盘上，首次访问才读
-        const runRoot = run.workdir ?? workdir;
-        /**
-         * T14 ?workdir= 校验：调用方可以声明它以为的目录，但**不能拿它换根**。
-         * 只有两种目录被认：这场 run 自己记下的那个，或宿主白名单里的。
-         * 对不上就 400 把两边的值都摆出来——静默改根会让前端拿着另一个目录的
-         * 文件状态当这场运行的证据，正是 T14 要根治的"界面说假话"。
-         * 圈禁纪律不变：下面每条路径仍然过 resolveInWorkdir。
-         */
-        const claimed = typeof route.workdir === "string" ? route.workdir.trim() : "";
-        if (claimed) {
-          if (![...allowedWorkdirs].some((dir) => sameWorkdirPath(dir, claimed))) {
-            return json(res, 400, {
-              error: `工作目录不在白名单内：${claimed}`,
-              runWorkdir: runRoot,
-            });
-          }
-          if (!sameWorkdirPath(claimed, runRoot)) {
-            return json(res, 400, {
-              error: `这次运行的工作目录是 "${runRoot}"，与请求里的 "${claimed}" 不同`,
-              runWorkdir: runRoot,
-            });
-          }
-        }
-        const root = runRoot;
-        const isRepo = await detectGitRepo(root);
-        const resolvedRoot = resolve(root);
-        const touched = collectTouchedPaths(run.events);
-        const changes: RunChangeEntry[] = await Promise.all(
-          touched.map(async (t) => {
-            let abs: string | null = null;
-            try {
-              abs = resolveInWorkdir(root, t.input);
-            } catch { /* 越界：不 stat、不探 git，只如实回报入参原文 */ }
-            const outOfScope = abs === null;
-            const relPath = abs
-              ? relative(resolvedRoot, abs).split(sep).join("/") || "."
-              : t.input;
-            let exists = false;
-            let sizeBytes: number | null = null;
-            let mtimeMs: number | null = null;
-            if (abs) {
-              try {
-                const st = await stat(abs);
-                if (st.isFile()) {
-                  exists = true;
-                  sizeBytes = st.size;
-                  mtimeMs = st.mtimeMs;
-                }
-              } catch { /* 写完又被删：exists=false 也是事实 */ }
-            }
-            const git = isRepo && abs ? await probeGitForFile(root, relPath) : null;
-            return {
-              path: relPath,
-              ops: [...t.ops],
-              count: t.count,
-              lastAt: t.lastAt,
-              outOfScope,
-              exists,
-              sizeBytes,
-              mtimeMs,
-              git,
-            };
-          }),
-        );
-        // 最近触碰的排最前：审查视线先看"最后动了什么"
-        changes.sort((a, b) => (b.lastAt ?? 0) - (a.lastAt ?? 0));
-        return json(res, 200, { runId: run.id, workdir: root, git: isRepo, changes });
-      }
 
       case "runsList": {
         // V-13：按 createdAt 降序。此前是插入顺序（最旧在上），而客户端提交后把
@@ -9422,187 +8898,23 @@ export function createUiServer(options: UiServerOptions = {}): UiServerHandle {
        * 到期触发与手动触发都走 createRunFromBody——与 POST /api/runs 同一条
        * 准入链（白名单 / 容量 / 日预算 / 隔离健康），没有第二份逻辑。
        */
-      case "schedulesList": {
-        await schedulesReady;
-        return json(res, 200, scheduleListPayload(route.projectId));
-      }
-
-      case "scheduleCreate": {
-        await schedulesReady;
-        let body: string;
-        try {
-          body = await readBody(req, requestBodyMaxBytes);
-        } catch (error) {
-          return requestBodyFailure(res, error);
-        }
-        let parsed: {
-          name?: string; task?: string; workdir?: string; verify?: boolean;
-          enabled?: boolean; schedule?: unknown; projectId?: unknown;
-        };
-        try {
-          parsed = JSON.parse(body);
-        } catch {
-          return badRequest(res, "Invalid JSON body");
-        }
-        if (!parsed.task || typeof parsed.task !== "string" || !parsed.task.trim()) {
-          return badRequest(res, '任务描述（task）不能为空');
-        }
-        if (parsed.name !== undefined && typeof parsed.name !== "string") {
-          return badRequest(res, '名称（name）必须是字符串');
-        }
-        const projectAdmit = admitProjectSelection(parsed.projectId);
-        if (!projectAdmit.ok) {
-          return badRequest(res, projectAdmit.error);
-        }
-        const admittedProject = projectAdmit.project;
-        // 工作目录与 /api/runs 同一条白名单（V-29）：resolve 后精确比对
-        let scheduleWorkdir = admittedProject?.primaryWorkdir ?? workdir;
-        if (parsed.workdir !== undefined && parsed.workdir !== "") {
-          const asked = resolve(parsed.workdir);
-          if (!allowedWorkdirs.has(asked)) {
-            return badRequest(
-              res,
-              `工作目录不在白名单内。可选：${[...allowedWorkdirs].join(" | ")}（可点工作目录下拉的「＋ 添加目录…」即时加入）`,
-            );
-          }
-          if (admittedProject && !admittedProject.workdirs.includes(asked)) {
-            return badRequest(res, `工作目录不属于项目「${admittedProject.name}」`);
-          }
-          scheduleWorkdir = asked;
-        }
-        const schedule = parseScheduleSpec(parsed.schedule);
-        if (!schedule) {
-          return badRequest(
-            res,
-            '调度规则（schedule）不合法。支持：{kind:"once",at} / {kind:"daily",hhmm:"HH:MM"} / {kind:"weekly",days,hhmm} / {kind:"interval",everyMs≥60000}',
-          );
-        }
-        const now = Date.now();
-        if (schedule.kind === "once" && schedule.at <= now) {
-          return badRequest(res, "一次性任务的触发时间已过——请选一个未来的时刻");
-        }
-        const entry: ScheduleEntry = {
-          id: randomUUID(),
-          name: (parsed.name ?? "").trim() || parsed.task.trim().slice(0, 24),
-          task: parsed.task.trim(),
-          workdir: scheduleWorkdir,
-          verify: parsed.verify === true,
-          schedule,
-          enabled: parsed.enabled !== false,
-          createdAt: now,
-          lastRunAt: null,
-          lastRunId: null,
-          nextRunAt: null,
-          lastTrigger: null,
-          ...(admittedProject ? { projectId: admittedProject.id } : {}),
-        };
-        if (entry.enabled) {
-          entry.nextRunAt = computeNextRunAt(entry.schedule, now, null);
-        }
-        scheduleEntries.push(entry);
-        persistSchedules();
-        if (realHost) {
-          operationalLog("info", "schedule_created", { scheduleId: entry.id, kind: schedule.kind });
-        }
-        return json(res, 201, { schedule: entry });
-      }
-
-      case "scheduleUpdate": {
-        await schedulesReady;
-        const entry = scheduleEntries.find((e) => e.id === route.scheduleId);
-        if (!entry) return notFound(res, `Schedule not found: ${route.scheduleId}`);
-        let body: string;
-        try {
-          body = await readBody(req, requestBodyMaxBytes);
-        } catch (error) {
-          return requestBodyFailure(res, error);
-        }
-        let parsed: { name?: unknown; task?: unknown; enabled?: unknown; schedule?: unknown };
-        try {
-          parsed = JSON.parse(body);
-        } catch {
-          return badRequest(res, "Invalid JSON body");
-        }
-        let reschedule = false;
-        if (parsed.name !== undefined) {
-          if (typeof parsed.name !== "string" || !parsed.name.trim()) {
-            return badRequest(res, '名称（name）不能为空字符串');
-          }
-          entry.name = parsed.name.trim();
-        }
-        if (parsed.task !== undefined) {
-          if (typeof parsed.task !== "string" || !parsed.task.trim()) {
-            return badRequest(res, '任务描述（task）不能为空');
-          }
-          entry.task = parsed.task.trim();
-        }
-        if (parsed.schedule !== undefined) {
-          const schedule = parseScheduleSpec(parsed.schedule);
-          if (!schedule) {
-            return badRequest(res, "调度规则（schedule）不合法");
-          }
-          if (schedule.kind === "once" && schedule.at <= Date.now()) {
-            return badRequest(res, "一次性任务的触发时间已过——请选一个未来的时刻");
-          }
-          entry.schedule = schedule;
-          reschedule = true;
-        }
-        if (parsed.enabled !== undefined) {
-          if (typeof parsed.enabled !== "boolean") {
-            return badRequest(res, 'enabled 必须是布尔值');
-          }
-          if (entry.enabled !== parsed.enabled) {
-            entry.enabled = parsed.enabled;
-            reschedule = true;
-          }
-        }
-        if (reschedule) {
-          // 改时间 / 重新启用都按当下重排：禁用过久的 daily 不会从旧 nextRunAt 补跑
-          const now = Date.now();
-          entry.nextRunAt = entry.enabled
-            ? computeNextRunAt(entry.schedule, now, entry.lastRunAt ?? entry.createdAt)
-            : null;
-        }
-        persistSchedules();
-        return json(res, 200, { schedule: entry });
-      }
-
-      case "scheduleDelete": {
-        await schedulesReady;
-        const index = scheduleEntries.findIndex((e) => e.id === route.scheduleId);
-        if (index < 0) return notFound(res, `Schedule not found: ${route.scheduleId}`);
-        scheduleEntries.splice(index, 1);
-        persistSchedules();
-        if (realHost) {
-          operationalLog("info", "schedule_deleted", { scheduleId: route.scheduleId });
-        }
-        return json(res, 200, { deleted: true });
-      }
-
-      case "scheduleRun": {
-        await schedulesReady;
-        const entry = scheduleEntries.find((e) => e.id === route.scheduleId);
-        if (!entry) return notFound(res, `Schedule not found: ${route.scheduleId}`);
-        const outcome = await scheduleRunner.triggerNow(entry);
-        if (outcome === "skipped") {
-          return json(res, 409, {
-            error: "上一次运行仍在进行，本次跳过",
-            outcome,
-            runId: entry.lastRunId,
-          });
-        }
-        if (outcome === "missed") {
-          // 已终结的一次性任务（已跑过/已错过）：没有"下一次"可顺推，拒绝重放
-          return json(res, 409, { error: "一次性任务已终结，不能再次手动触发", outcome });
-        }
-        if (outcome === "error") {
-          return json(res, 502, {
-            error: entry.lastTrigger?.note ?? "启动失败",
-            outcome,
-          });
-        }
-        return json(res, 200, { runId: entry.lastRunId, outcome });
-      }
+      case "schedulesList":
+      case "scheduleCreate":
+      case "scheduleUpdate":
+      case "scheduleDelete":
+      case "scheduleRun":
+        return handleSchedulesRoute(route, req, res, {
+          workdir,
+          allowedWorkdirs,
+          requestBodyMaxBytes,
+          realHost,
+          schedulesReady,
+          scheduleEntries,
+          scheduleRunner,
+          scheduleListPayload,
+          persistSchedules,
+          admitProjectSelection,
+        });
 
       case "upload": {
         /**
