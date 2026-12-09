@@ -1,0 +1,200 @@
+.view {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  background: var(--surface-0);
+  color: var(--text-1);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.view[hidden] {
+  display: none;
+}
+
+.shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md, 12px);
+  padding: var(--space-md, 12px) var(--space-lg, 18px);
+  border-bottom: 1px solid var(--border-1);
+  background: var(--surface-1);
+  flex-shrink: 0;
+}
+
+.backBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--font-lg, 16px);
+  font-weight: 600;
+  color: var(--text-1);
+  flex: 1 1 auto;
+}
+
+.body {
+  padding: var(--space-lg, 18px);
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 860px;
+}
+
+.card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  background: var(--surface-1);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-md, 10px);
+}
+
+.cardMain {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+.cardMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: var(--font-xs, 12px);
+  color: var(--text-3);
+}
+
+.cardActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.presets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+  max-width: 860px;
+}
+
+.preset {
+  text-align: left;
+  background: var(--surface-1);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-md, 10px);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--text-1);
+  cursor: pointer;
+}
+
+.preset:hover {
+  border-color: var(--border-2);
+  background: var(--surface-2);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 680px;
+  padding: 16px;
+  background: var(--surface-1);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-lg, 12px);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 7px 10px;
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-sm, 6px);
+  background: var(--surface-0);
+  color: var(--text-1);
+  font-size: var(--font-sm, 13px);
+}
+
+.kindGrid {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+}
+
+.kindOption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-sm, 6px);
+  background: var(--surface-0);
+  cursor: pointer;
+  font-size: var(--font-sm, 13px);
+}
+
+.kindOptionActive {
+  border-color: var(--accent);
+  background: var(--surface-2);
+}
+
+.weeklyDays {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.weeklyDay {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--font-xs, 12px);
+}
+
+.error {
+  margin: 0;
+  font-size: var(--font-xs, 12px);
+  color: var(--status-bad);
+}
+
+.formActions {
+  display: flex;
+  gap: 8px;
+}

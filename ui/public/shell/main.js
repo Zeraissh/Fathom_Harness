@@ -6332,17 +6332,35 @@ try {
   }).catch(() => {});
 } catch { /* 消耗视图是增强项 */ }
 
-// ---- 定时任务（T9）----
+// ---- 定时任务（T9 / Phase 3 Wave 5-C）----
 // 与设置中心同一条纪律：回调委托给本控制器已有函数，模块不反向 import 这里。
 try {
-  schedulesApi = initSchedulesView({
+  const schedulesHost = {
     getHarnessSnapshot: () => harnessSnapshot,
     getCurrentProject: () => selectedComposerProject(),
     onOpenSchedules: () => navigateToSchedules(),
     onCloseSchedules: () => closeSchedulesRoute(),
     onOpenRun: (runId) => selectRun(runId),
     onAnnounce: (msg) => announceStatus(msg),
-  });
+  };
+  // Phase 3 Wave 5-C：优先挂载 React 19 + CSS Modules 定时任务视图；未执行 ui:build 时无感回退旧版。
+  const schedulesIslandsUrl = "/web/islands.js";
+  Promise.all([
+    import(/* @vite-ignore */ schedulesIslandsUrl),
+    import("/features/schedules.js"),
+    import("/features/humanize-error.js"),
+  ])
+    .then(([islands, schedMod, errMod]) => {
+      schedulesApi = islands.initSchedulesViewIsland(schedulesHost, {
+        ...schedMod,
+        humanizeHttpFailure: errMod.humanizeHttpFailure,
+      });
+      if (isSchedulesRoute(location.hash)) schedulesApi.open();
+    })
+    .catch(() => {
+      schedulesApi = initSchedulesView(schedulesHost);
+      if (isSchedulesRoute(location.hash)) schedulesApi.open();
+    });
   import("/features/command-palette.js").then((palette) => {
     palette.registerPaletteCommand({
       id: "open-schedules",

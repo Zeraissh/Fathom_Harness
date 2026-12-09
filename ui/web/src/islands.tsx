@@ -33,6 +33,14 @@ import {
   type ChangesPanelStoreState,
 } from "./islands/ChangesPanel";
 import {
+  SchedulesView,
+  type ScheduleEntry,
+  type SchedulePreset,
+  type SchedulesViewHost,
+  type SchedulesViewLogic,
+  type SchedulesViewStoreState,
+} from "./islands/SchedulesView";
+import {
   GlobalSearchPanel,
   type GlobalSearchHost,
   type GlobalSearchLogic,
@@ -106,6 +114,7 @@ export { ArtifactsView } from "./islands/ArtifactsView";
 export { FilePreviewPanel } from "./islands/FilePreviewPanel";
 export { MemoryPanel } from "./islands/MemoryPanel";
 export { GlobalSearchPanel } from "./islands/GlobalSearchPanel";
+export { SchedulesView } from "./islands/SchedulesView";
 
 export interface AttentionBarHost {
   getStore?: () => NotificationStoreSnapshot | null;
@@ -2289,6 +2298,252 @@ export function initGlobalSearchIsland(
       doc.removeEventListener("keydown", onDocKeyDown);
       input?.removeEventListener("keydown", onInputKeyDown);
       trigger.remove();
+      mounted.unmount();
+      container.remove();
+    },
+  };
+}
+
+export interface SchedulesViewIslandApi {
+  open(): void;
+  close(): void;
+  isOpen(): boolean;
+  element: HTMLElement;
+  refresh(): Promise<void>;
+  unmount(): void;
+}
+
+/**
+ * 供旧壳 `ui/public/shell/main.js` 调用的 React 19 定时任务视图挂载入口（Phase 3 Wave 5-C）。
+ * 复用 `features/schedules.js` 纯函数层与 `ThemedSelect` 工作目录选择器，零原生下拉白底问题。
+ */
+export function initSchedulesViewIsland(
+  host: SchedulesViewHost,
+  logic: SchedulesViewLogic,
+  env: {
+    doc?: Document;
+    win?: Window;
+    fetchFn?: FetchLike;
+    confirmFn?: (msg: string) => boolean;
+    refreshMs?: number;
+  } = {},
+): SchedulesViewIslandApi {
+  const doc = env.doc ?? document;
+  const win = env.win ?? (doc.defaultView ?? window);
+  const fetchFn: FetchLike = env.fetchFn ?? ((input, init) => fetch(input, init));
+  const confirmFn = env.confirmFn ?? ((msg: string) => Boolean(win.confirm?.(msg)));
+  const refreshMs = env.refreshMs ?? 30_000;
+
+  const container = doc.createElement("div");
+  container.dataset.islandHost = "schedules";
+  (doc.getElementById("main-panel") ?? doc.body).appendChild(container);
+
+  const store = createExternalStore<SchedulesViewStoreState>({
+    open: false,
+    entries: [],
+    serverTime: Date.now(),
+    formVisible: false,
+    listError: "",
+    loadFailed: false,
+  });
+
+  let restoreFocusTo: HTMLElement | null = null;
+  let refreshTimer: number | null = null;
+
+  const apiCall = async (path: string, opts: RequestInit = {}) => {
+    try {
+      const res = await fetchFn(path, {
+        ...opts,
+        headers: { "Content-Type": "application/json", ...(opts.headers ?? {}) },
+      });
+      const data = await res.json().catch(() => null);
+      return { status: res.status, data };
+    } catch {
+      return { status: 0, data: null };
+    }
+  };
+
+  const currentProject = () => {
+    const p = host.getCurrentProject?.() ?? null;
+    if (!p || typeof p !== "object") return null;
+    const id = String(p.id ?? "").trim();
+    return id ? { ...p, id } : null;
+  };
+
+  const reload = async (): Promise<void> => {
+    const project = currentProject();
+    const path = project
+      ? `/api/schedules?projectId=${encodeURIComponent(project.id)}`
+      : "/api/schedules";
+    const { status, data } = await apiCall(path);
+    if (status !== 200 || !data || !Array.isArray(data.schedules)) {
+      const err =
+        status === 0
+          ? logic.SCHEDULES_COPY.listNetworkError
+          : logic.SCHEDULES_COPY.listError(status, data?.error);
+      store.update((prev) => ({ ...prev, loadFailed: true, listError: err }));
+      host.onAnnounce?.(err);
+      return;
+    }
+    store.update((prev) => ({
+      ...prev,
+      loadFailed: false,
+      listError: "",
+      entries: data.schedules as ScheduleEntry[],
+      serverTime: typeof data.serverTime === "number" ? data.serverTime : prev.serverTime,
+    }));
+  };
+
+  const applyPreset = async (preset: SchedulePreset): Promise<void> => {
+    const snap = host.getHarnessSnapshot?.() ?? null;
+    const project = currentProject();
+    const workdir =
+      (typeof project?.primaryWorkdir === "string" && project.primaryWorkdir.trim()) ||
+      (typeof snap?.workdir === "string" && snap.workdir.trim()) ||
+      (Array.isArray(snap?.availableWorkdirs) ? snap.availableWorkdirs[0] : "") ||
+      "";
+    const built = logic.buildPresetPayload(preset, {
+      workdir,
+      projectId: project?.id,
+      verify: false,
+    });
+    if (!built.ok) {
+      host.onAnnounce?.(built.error);
+      return;
+    }
+    const { status, data } = await apiCall("/api/schedules", {
+      method: "POST",
+      body: JSON.stringify(built.payload),
+    });
+    if (status === 201 || status === 200) {
+      host.onAnnounce?.(`定时任务「${data?.schedule?.name ?? preset.name}」已创建`);
+      await reload();
+    } else {
+      const msg = `创建失败：${status === 0 ? logic.SCHEDULES_COPY.listNetworkError : logic.humanizeHttpFailure(status, data?.error)}`;
+      store.update((prev) => ({ ...prev, listError: msg }));
+      host.onAnnounce?.(msg);
+    }
+  };
+
+  const createSchedule = async (payload: Record<string, unknown>): Promise<string | null> => {
+    const { status, data } = await apiCall("/api/schedules", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    if (status === 201 || status === 200) {
+      host.onAnnounce?.(`定时任务「${data?.schedule?.name ?? ""}」已创建`);
+      await reload();
+      return null;
+    }
+    return logic.humanizeHttpFailure(status, data?.error ?? "创建没做成");
+  };
+
+  const toggleEnabled = async (entry: ScheduleEntry, enabled: boolean): Promise<void> => {
+    const { status, data } = await apiCall(`/api/schedules/${encodeURIComponent(entry.id)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ enabled }),
+    });
+    if (status === 200) {
+      host.onAnnounce?.(enabled ? `已启用「${entry.name}」` : `已停用「${entry.name}」`);
+    } else {
+      host.onAnnounce?.(`更新失败：${logic.humanizeHttpFailure(status, data?.error)}`);
+    }
+    await reload();
+  };
+
+  const runNow = async (entry: ScheduleEntry): Promise<void> => {
+    try {
+      const { status, data } = await apiCall(`/api/schedules/${encodeURIComponent(entry.id)}/run`, {
+        method: "POST",
+      });
+      if (status === 200) {
+        host.onAnnounce?.(`已启动一次「${entry.name}」`);
+        if (data?.runId && typeof host.onOpenRun === "function") host.onOpenRun(String(data.runId));
+      } else {
+        host.onAnnounce?.(`触发失败：${logic.humanizeHttpFailure(status, data?.error)}`);
+      }
+    } finally {
+      await reload();
+    }
+  };
+
+  const deleteSchedule = async (entry: ScheduleEntry): Promise<void> => {
+    if (!confirmFn(`确定删除定时任务「${entry.name}」？此操作不可撤销。`)) return;
+    const { status, data } = await apiCall(`/api/schedules/${encodeURIComponent(entry.id)}`, {
+      method: "DELETE",
+    });
+    if (status === 200) {
+      host.onAnnounce?.(`已删除「${entry.name}」`);
+    } else {
+      host.onAnnounce?.(`删除失败：${logic.humanizeHttpFailure(status, data?.error)}`);
+    }
+    await reload();
+  };
+
+  const stopTimer = () => {
+    if (refreshTimer === null) return;
+    win.clearInterval?.(refreshTimer);
+    refreshTimer = null;
+  };
+
+  const openView = () => {
+    if (store.getSnapshot().open) return;
+    restoreFocusTo = doc.activeElement as HTMLElement | null;
+    store.update((prev) => ({ ...prev, open: true }));
+    void reload();
+    if (refreshMs > 0 && refreshTimer === null && typeof win.setInterval === "function") {
+      refreshTimer = win.setInterval(() => {
+        store.update((prev) => ({ ...prev, serverTime: prev.serverTime + refreshMs }));
+      }, refreshMs);
+    }
+    host.onAnnounce?.("定时任务已打开");
+  };
+
+  const closeView = () => {
+    if (!store.getSnapshot().open) return;
+    stopTimer();
+    store.update((prev) => ({ ...prev, open: false }));
+    if (
+      restoreFocusTo &&
+      typeof restoreFocusTo.focus === "function" &&
+      doc.contains?.(restoreFocusTo) !== false
+    ) {
+      restoreFocusTo.focus();
+    }
+    restoreFocusTo = null;
+  };
+
+  const openBtn = doc.getElementById("schedules-open-btn");
+  const onOpenBtnClick = () => host.onOpenSchedules?.();
+  if (openBtn) {
+    openBtn.addEventListener("click", onOpenBtnClick);
+  }
+
+  const mounted = mountIsland(
+    container,
+    <SchedulesView
+      store={store}
+      host={host}
+      logic={logic}
+      onToggleForm={() => store.update((prev) => ({ ...prev, formVisible: !prev.formVisible }))}
+      onHideForm={() => store.update((prev) => ({ ...prev, formVisible: false }))}
+      onApplyPreset={applyPreset}
+      onCreateSchedule={createSchedule}
+      onToggleEnabled={toggleEnabled}
+      onRunNow={runNow}
+      onDelete={deleteSchedule}
+    />,
+  );
+
+  return {
+    open: openView,
+    close: closeView,
+    isOpen: () => store.getSnapshot().open,
+    element: container,
+    refresh: reload,
+    unmount() {
+      stopTimer();
+      if (openBtn) openBtn.removeEventListener("click", onOpenBtnClick);
       mounted.unmount();
       container.remove();
     },

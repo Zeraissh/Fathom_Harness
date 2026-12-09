@@ -104,6 +104,7 @@ export async function runUiLayoutThemesAudit(
       "global-search",
       "memory-panel",
       "notifications",
+      "schedules",
       "settings",
     ];
     const missingIslands = expectedIslands.filter((k) => !mountedIslands.includes(k));
@@ -192,11 +193,12 @@ export async function runUiLayoutThemesAudit(
       }
       await page.keyboard.press("Escape");
 
-      // 2) Hash views: Settings, Command Center, Artifacts
+      // 2) Hash views: Settings, Command Center, Artifacts, Schedules
       for (const [hash, selector, label] of [
         ["#/settings", "#settings-view:not([hidden])", "settings"],
         ["#/board", "#command-center-view:not([hidden])", "board"],
         ["#/artifacts", "#artifacts-view:not([hidden])", "artifacts"],
+        ["#/schedules", "#schedules-view:not([hidden])", "schedules"],
       ] as const) {
         await page.evaluate((h) => {
           location.hash = h;
