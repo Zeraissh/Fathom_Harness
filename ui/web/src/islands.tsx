@@ -33,6 +33,12 @@ import {
   type ChangesPanelStoreState,
 } from "./islands/ChangesPanel";
 import {
+  FilePreviewPanel,
+  type FilePreviewHost,
+  type FilePreviewLogic,
+  type FilePreviewStoreState,
+} from "./islands/FilePreviewPanel";
+import {
   FileTree,
   type FileTreeHost,
   type FileTreeLevelCache,
@@ -82,6 +88,7 @@ export { ChangesPanel } from "./islands/ChangesPanel";
 export { FileTree } from "./islands/FileTree";
 export { WorkspaceGitChipMenu } from "./islands/WorkspaceGitChip";
 export { ArtifactsView } from "./islands/ArtifactsView";
+export { FilePreviewPanel } from "./islands/FilePreviewPanel";
 
 export interface AttentionBarHost {
   getStore?: () => NotificationStoreSnapshot | null;
@@ -1697,6 +1704,164 @@ export function initArtifactsViewIsland(
     refresh: reload,
     unmount() {
       if (openBtn) openBtn.removeEventListener("click", onOpenBtnClick);
+      mounted.unmount();
+      container.remove();
+    },
+  };
+}
+
+export interface FilePreviewIslandApi {
+  open(opts: { path: string; url: string }): boolean;
+  close(): void;
+  isOpen(): boolean;
+  isCollapsed(): boolean;
+  isExpanded(): boolean;
+  setExpanded(next: boolean): void;
+  element: HTMLElement;
+  unmount(): void;
+}
+
+/**
+ * 供旧壳 `ui/public/shell/main.js` 调用的 React 19 文件预览停靠面板挂载入口（Phase 3 Wave 4-B）。
+ * 复用 `features/artifact-canvas.js` 的 `renderPreviewBody` 沙箱与多格式渲染纪律，
+ * 支持 Esc 两级（放大→还原→关闭）、右列 `preview:open`/`preview:content` 联动与焦点恢复。
+ */
+export function initFilePreviewIsland(
+  host: FilePreviewHost,
+  logic: FilePreviewLogic,
+  env: { doc?: Document; win?: Window; fetch?: FetchLike | null; isNarrow?: () => boolean } = {},
+): FilePreviewIslandApi {
+  const doc = env.doc ?? document;
+  const win = env.win ?? (doc.defaultView ?? window);
+  const fetchImpl: FetchLike | null =
+    env.fetch !== undefined
+      ? env.fetch
+      : typeof fetch === "function"
+        ? (fetch.bind(globalThis) as FetchLike)
+        : null;
+  const isNarrow =
+    typeof env.isNarrow === "function"
+      ? env.isNarrow
+      : () => Boolean(win.matchMedia?.("(max-width: 900px)")?.matches);
+
+  const container = doc.createElement("div");
+  container.dataset.islandHost = "file-preview";
+  const slot =
+    doc.getElementById("right-rail-preview") ??
+    doc.getElementById("right-rail") ??
+    doc.getElementById("center-row") ??
+    doc.getElementById("main-panel") ??
+    doc.body;
+  slot.appendChild(container);
+
+  const railHosted = () => container.parentElement?.id === "right-rail-preview";
+
+  const dispatchRailEvent = (name: string) => {
+    if (railHosted() && typeof CustomEvent === "function") {
+      container.dispatchEvent(new CustomEvent(name, { bubbles: true }));
+    }
+  };
+
+  let renderToken = 0;
+  let restoreFocusTo: HTMLElement | null = null;
+
+  const store = createExternalStore<FilePreviewStoreState>({
+    open: false,
+    expanded: false,
+    path: "",
+    url: "",
+    kind: "",
+    sizeBytes: null,
+    renderToken: 0,
+  });
+
+  const setExpanded = (next: boolean) => {
+    const target = Boolean(next);
+    if (target && isNarrow()) return;
+    if (store.getSnapshot().expanded === target) return;
+    store.update((prev) => ({ ...prev, expanded: target }));
+  };
+
+  const openPreview = (opts: { path?: string; url?: string }): boolean => {
+    const path = String(opts?.path ?? "");
+    const url = String(opts?.url ?? "");
+    if (!path || !url) return false;
+    const token = ++renderToken;
+    const kind = logic.artifactRendererKind(path);
+    const wasOpen = store.getSnapshot().open;
+    if (!wasOpen) {
+      restoreFocusTo = doc.activeElement as HTMLElement | null;
+    }
+    store.update((prev) => ({
+      ...prev,
+      open: true,
+      path,
+      url,
+      kind,
+      sizeBytes: null,
+      renderToken: token,
+    }));
+    if (!wasOpen) {
+      host.onAnnounce?.(`文件预览已打开：${logic.artifactBasename(path)}`);
+    }
+    dispatchRailEvent("preview:content");
+    dispatchRailEvent("preview:open");
+    return true;
+  };
+
+  const closePreview = () => {
+    if (!store.getSnapshot().open) return;
+    renderToken += 1;
+    store.update((prev) => ({ ...prev, open: false, expanded: false }));
+    dispatchRailEvent("preview:content");
+    if (
+      restoreFocusTo &&
+      typeof restoreFocusTo.focus === "function" &&
+      doc.contains?.(restoreFocusTo) !== false
+    ) {
+      restoreFocusTo.focus();
+    }
+    restoreFocusTo = null;
+  };
+
+  const onDocKeyDown = (event: KeyboardEvent) => {
+    const cur = store.getSnapshot();
+    if (!cur.open || event.key !== "Escape") return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (cur.expanded) setExpanded(false);
+    else closePreview();
+  };
+
+  doc.addEventListener("keydown", onDocKeyDown);
+
+  const mounted = mountIsland(
+    container,
+    <FilePreviewPanel
+      store={store}
+      logic={logic}
+      fetchImpl={fetchImpl}
+      onClose={closePreview}
+      onToggleExpand={() => setExpanded(!store.getSnapshot().expanded)}
+      onSizeResolved={(tok, size) => {
+        if (tok === renderToken) {
+          store.update((prev) => ({ ...prev, sizeBytes: size }));
+        }
+      }}
+      isStaleToken={(tok) => tok !== renderToken}
+    />,
+  );
+
+  return {
+    open: openPreview,
+    close: closePreview,
+    isOpen: () => store.getSnapshot().open,
+    isCollapsed: () => !store.getSnapshot().open,
+    isExpanded: () => store.getSnapshot().expanded,
+    setExpanded,
+    element: container,
+    unmount() {
+      doc.removeEventListener("keydown", onDocKeyDown);
       mounted.unmount();
       container.remove();
     },

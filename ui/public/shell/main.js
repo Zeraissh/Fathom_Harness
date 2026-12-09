@@ -5209,9 +5209,18 @@ if (fileUpload) {
 // 看一眼刚上传的附件；渲染主体仍是 artifact-canvas 的 renderPreviewBody。
 let filePreviewApi = /** @type {null|{ open:(o:{path:string,url:string})=>boolean, close:()=>void, isOpen:()=>boolean, isExpanded:()=>boolean, setExpanded:(b:boolean)=>void, element:HTMLElement }} */ (null);
 try {
-  filePreviewApi = initFilePreview({
+  const filePreviewHost = {
     onAnnounce: (msg) => announceStatus(msg),
-  });
+  };
+  // Phase 3 Wave 4-B：优先挂载 React 19 + CSS Modules 文件预览面板；未执行 ui:build 时无感回退旧版。
+  const fpIslandsUrl = "/web/islands.js";
+  Promise.all([import(/* @vite-ignore */ fpIslandsUrl), import("/features/artifact-canvas.js")])
+    .then(([islands, canvasMod]) => {
+      filePreviewApi = islands.initFilePreviewIsland(filePreviewHost, canvasMod);
+    })
+    .catch(() => {
+      filePreviewApi = initFilePreview(filePreviewHost);
+    });
 } catch { /* 文件预览是增强项，初始化失败静默降级 */ }
 
 /** 附件清单的「预览」：上传响应里的 absolutePath 直接做取件路径（白名单内的绝对路径） */
