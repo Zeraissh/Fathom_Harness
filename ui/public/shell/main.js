@@ -6364,11 +6364,11 @@ try {
   }).catch(() => { /* 命令面板注册失败不影响产物画廊 */ });
 } catch { /* 产物画廊是增强项，初始化失败静默降级 */ }
 
-// ---- 变更审查（T8）----
+// ---- 变更审查（T8 / Phase 3 Wave 3-A）----
 // 动态加载，失败不影响主流程。分区本体挂在对话详情右栏 rail（Progress / 产物
 // 旁边）；「查看本次变更」命令的注册/注销由 syncChangesCommand 随选中态管理。
 import("/features/changes-panel.js").then((changes) => {
-  changesApi = changes.initChangesPanel({
+  const changesHost = {
     onAnnounce: (msg) => announceStatus(msg),
     // P4：展开一行时显示"改了哪几行"。数据来自 edit_file 的入参（字节精确的
     // old_string / new_string），所以**不需要磁盘上的旧版本**——那正是覆盖写场景
@@ -6381,17 +6381,38 @@ import("/features/changes-panel.js").then((changes) => {
       for (const [k, v] of editHunksFromTimeline(st)) if (k === want) return v;
       return null;
     },
-  });
-  // 模块就绪时可能已有选中会话（深链直达）：立刻补上挂载与命令注册
-  if (selectedRunId) {
-    const railBody = document.querySelector("#main-area .rail-body");
-    if (railBody) changesApi.mount(railBody);
-    changesApi.setRun(selectedRunId);
-    changesApi.setKnownWrites?.(
-      conversationArtifactFiles(selectedRunId).filter((f) => f && f.kind !== "upload"),
-    );
-  }
-  syncChangesCommand();
+  };
+  const mountAfterInit = () => {
+    // 模块就绪时可能已有选中会话（深链直达）：立刻补上挂载与命令注册
+    if (selectedRunId && changesApi) {
+      const railBody = document.querySelector("#main-area .rail-body");
+      if (railBody) changesApi.mount(railBody);
+      changesApi.setRun(selectedRunId);
+      changesApi.setKnownWrites?.(
+        conversationArtifactFiles(selectedRunId).filter((f) => f && f.kind !== "upload"),
+      );
+    }
+    syncChangesCommand();
+  };
+  // Phase 3 Wave 3-A：优先挂载 React 19 + CSS Modules 变更审查；未执行 ui:build 时无感回退旧版。
+  const changesIslandsUrl = "/web/islands.js";
+  Promise.all([
+    import(/* @vite-ignore */ changesIslandsUrl),
+    import("/features/notifications.js"),
+    import("/features/memory-panel.js"),
+  ])
+    .then(([islands, notifMod, memoryMod]) => {
+      changesApi = islands.initChangesPanelIsland(changesHost, {
+        ...changes,
+        formatRelTime: notifMod.formatRelTime,
+        formatSize: memoryMod.formatSize,
+      });
+      mountAfterInit();
+    })
+    .catch(() => {
+      changesApi = changes.initChangesPanel(changesHost);
+      mountAfterInit();
+    });
 }).catch(() => { /* 变更审查是增强项，加载失败静默降级 */ });
 
 // ---- 阅读模式（T12）----

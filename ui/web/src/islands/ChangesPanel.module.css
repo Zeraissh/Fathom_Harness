@@ -1,0 +1,128 @@
+.section {
+  display: flex;
+  flex-direction: column;
+}
+
+.section[hidden] {
+  display: none;
+}
+
+.summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--border-1);
+  background: var(--surface-0);
+}
+
+.rowHead {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-1);
+  text-align: left;
+  font-size: var(--font-xs, 12px);
+}
+
+button.rowHead {
+  cursor: pointer;
+}
+
+.path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.meta {
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.hint {
+  margin: 0;
+  font-size: var(--font-xs, 12px);
+  color: var(--text-3);
+}
+
+.error {
+  margin: 0;
+  font-size: var(--font-xs, 12px);
+  color: var(--status-bad);
+}
+
+.hunks {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.hunk {
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-sm, 6px);
+  background: var(--surface-1);
+  padding: 6px;
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+  overflow-x: auto;
+}
+
+.preview {
+  margin-top: 4px;
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-sm, 6px);
+  background: var(--surface-1);
+  padding: 6px;
+  font-size: 11px;
+  color: var(--text-2);
+}
+
+.previewCode {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+  color: var(--text-1);
+}
+
+.previewNote {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--text-3);
+}

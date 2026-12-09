@@ -82,6 +82,7 @@
 | Phase 3 | Wave 1-B 通知中心（`NotificationsPanel` + T27 桌面通知授权条）迁 React 19 + CSS Modules | ✅ 已完成 | `ec3e9cc`：与 `AttentionBar` 共用同一 React 19 状态源；94/94 测试全绿（已推送） |
 | Phase 3 | Wave 1-C 设置中心（`SettingsView` 9 大分组 + `ThemedSelect`）迁 React 19 + CSS Modules | ✅ 已完成 | `d820419`：模块化拆分 `ui/web/src/islands/settings/`（9 分组 + 纯 React `ThemedSelect`）；391/391 测试全绿（已推送） |
 | Phase 3 | Wave 2-A 运行指挥中心（`CommandCenterView` 三栏看板 + 花费条，T11/T26）迁 React 19 + CSS Modules | ✅ 已完成 | `9d4389c`：复用 `command-center.js` 纯函数层与侧栏花费联动；347/347 测试全绿（已推送） |
-| Phase 3 | Wave 2-B 左侧栏会话列表 + 双脸/项目分组（`SidebarRunList`，T22）迁 React 19 + CSS Modules | ✅ 已完成 | 复用 `app.js` 分组与状态分档纯函数，满足无障碍 `group > listbox > option` 契约；314/314 测试全绿 + `cross-app sync:ui` 验证通过 |
-| Phase 3 | Wave 3 右栏工作台（Work 脸四段 T23 + Code 脸 Changes/Preview/Files + PR 条 T24） | ⏳ 下一步 | — |
+| Phase 3 | Wave 2-B 左侧栏会话列表 + 双脸/项目分组（`SidebarRunList`，T22）迁 React 19 + CSS Modules | ✅ 已完成 | `641c163`：复用 `app.js` 分组与状态分档纯函数，满足无障碍 `group > listbox > option` 契约；314/314 测试全绿（已推送） |
+| Phase 3 | Wave 3-A 右栏变更审查（`ChangesPanel`，含逐行 diff hunks 与内联文本预览）迁 React 19 + CSS Modules | ✅ 已完成 | 保持 `mount(railBody)` 跨会话切换零丢失与 `setKnownWrites` 兜底；339/339 测试全绿 + `cross-app sync:ui` 验证通过 |
+| Phase 3 | Wave 3-B 右栏工作区文件树（`FileTree`）+ 预览坞（`PreviewDock`）+ PR 条（T24） | ⏳ 下一步 | — |
 | Phase 4 | P4-1~P4-3 源码锁迁移 + Playwright 回归门禁 | ⬜ 待开始 | 贯穿各阶段 |

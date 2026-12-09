@@ -26,6 +26,13 @@ import {
   type CommandCenterStoreState,
 } from "./islands/CommandCenterView";
 import {
+  ChangesPanel,
+  type ChangeEntry,
+  type ChangesPanelHost,
+  type ChangesPanelLogic,
+  type ChangesPanelStoreState,
+} from "./islands/ChangesPanel";
+import {
   SidebarRunList,
   type SidebarRunListLogic,
   type SidebarRunListState,
@@ -48,6 +55,7 @@ export { NotificationsPanel } from "./islands/NotificationsPanel";
 export { SettingsView } from "./islands/settings/SettingsView";
 export { CommandCenterView } from "./islands/CommandCenterView";
 export { SidebarRunList } from "./islands/SidebarRunList";
+export { ChangesPanel } from "./islands/ChangesPanel";
 
 export interface AttentionBarHost {
   getStore?: () => NotificationStoreSnapshot | null;
@@ -812,6 +820,247 @@ export function initSidebarRunListIsland(
     },
     unmount() {
       mounted.unmount();
+    },
+  };
+}
+
+export interface ChangesPanelIslandApi {
+  element: HTMLElement;
+  mount(container: Element | null): void;
+  setRun(nextRunId: string | null, runWorkdir?: string | null): void;
+  setKnownWrites(files: Array<{ path?: string; writes?: number } | string> | null | undefined): void;
+  refresh(): Promise<void>;
+  reveal(): boolean;
+  isGitRepo(): boolean;
+  getState(): {
+    runId: string | null;
+    status: string;
+    error: string;
+    changes: ChangeEntry[];
+    expandedPath: string | null;
+  };
+  unmount(): void;
+}
+
+/**
+ * 供旧壳 `ui/public/shell/main.js` 调用的 React 19 变更审查分区挂载入口（Phase 3 Wave 3-A）。
+ * 与旧版 `features/changes-panel.js` 的 `initChangesPanel` 保持一致的 re-parent `mount(railBody)` 契约。
+ */
+export function initChangesPanelIsland(
+  host: ChangesPanelHost,
+  logic: ChangesPanelLogic,
+  env: { doc?: Document; fetchFn?: FetchLike; now?: () => number } = {},
+): ChangesPanelIslandApi {
+  const doc = env.doc ?? document;
+  const fetchFn: FetchLike = env.fetchFn ?? ((input, init) => fetch(input, init));
+  const now = env.now ?? (() => Date.now());
+
+  const container = doc.createElement("div");
+  container.dataset.islandHost = "changes-panel";
+
+  let claimedWorkdir: string | null = null;
+  let gitRepo = false;
+  let listSeq = 0;
+  let previewSeq = 0;
+
+  const store = createExternalStore<ChangesPanelStoreState>({
+    runId: null,
+    status: "idle",
+    error: "",
+    changes: [],
+    knownWrites: [],
+    expandedPath: null,
+    preview: null,
+    open: true,
+    flashRev: 0,
+    nowMs: now(),
+  });
+
+  const fillPreview = async (entry: ChangeEntry) => {
+    const runId = store.getSnapshot().runId;
+    if (!runId) return;
+    const seq = ++previewSeq;
+    store.update((cur) => ({
+      ...cur,
+      preview: { status: "loading", text: "", truncated: false, error: "" },
+    }));
+    let response: Response;
+    try {
+      response = await fetchFn(
+        `/api/runs/${encodeURIComponent(runId)}/artifact?path=${encodeURIComponent(entry.path)}`,
+      );
+    } catch {
+      if (seq !== previewSeq) return;
+      store.update((cur) => ({
+        ...cur,
+        preview: { status: "error", text: "", truncated: false, error: logic.CHANGES_COPY.previewNetworkError },
+      }));
+      return;
+    }
+    if (seq !== previewSeq) return;
+    if (!response.ok) {
+      store.update((cur) => ({
+        ...cur,
+        preview: {
+          status: "error",
+          text: "",
+          truncated: false,
+          error: logic.CHANGES_COPY.previewError(response.status),
+        },
+      }));
+      return;
+    }
+    const text = await response.text().catch(() => null);
+    if (seq !== previewSeq) return;
+    if (text === null) {
+      store.update((cur) => ({
+        ...cur,
+        preview: { status: "error", text: "", truncated: false, error: logic.CHANGES_COPY.previewNetworkError },
+      }));
+      return;
+    }
+    const cut = logic.firstLines(text);
+    store.update((cur) => ({
+      ...cur,
+      preview: { status: "ready", text: cut.text, truncated: cut.truncated, error: "" },
+    }));
+  };
+
+  const load = async () => {
+    const runId = store.getSnapshot().runId;
+    if (!runId) return;
+    const seq = ++listSeq;
+    store.update((cur) => ({ ...cur, status: "loading", error: "", nowMs: now() }));
+    const query = claimedWorkdir ? `?workdir=${encodeURIComponent(claimedWorkdir)}` : "";
+    let response: Response;
+    try {
+      response = await fetchFn(`/api/runs/${encodeURIComponent(runId)}/changes${query}`);
+    } catch {
+      if (seq !== listSeq) return;
+      store.update((cur) => ({ ...cur, status: "error", error: logic.CHANGES_COPY.listNetworkError }));
+      return;
+    }
+    if (seq !== listSeq) return;
+    if (!response.ok) {
+      let errMsg = logic.CHANGES_COPY.listError(response.status);
+      if (response.status === 404) {
+        errMsg = logic.CHANGES_COPY.runGone;
+      } else if (response.status === 400) {
+        const body = await response.json().catch(() => null);
+        if (typeof body?.error === "string" && body.error) errMsg = body.error;
+      }
+      store.update((cur) => ({ ...cur, status: "error", error: errMsg }));
+      return;
+    }
+    const payload = logic.normalizeChanges(await response.json().catch(() => null));
+    gitRepo = payload.git;
+    const curExpanded = store.getSnapshot().expandedPath;
+    const stillExpanded =
+      curExpanded && payload.changes.some((c) => c.path === curExpanded) ? curExpanded : null;
+    store.update((cur) => ({
+      ...cur,
+      status: "ready",
+      error: "",
+      changes: payload.changes,
+      expandedPath: stillExpanded,
+      preview: stillExpanded ? cur.preview : null,
+      nowMs: now(),
+    }));
+    if (stillExpanded) {
+      const entry = payload.changes.find((c) => c.path === stillExpanded);
+      if (entry) void fillPreview(entry);
+    }
+  };
+
+  const handleTogglePreview = (entry: ChangeEntry) => {
+    const prevExpanded = store.getSnapshot().expandedPath;
+    const nextExpanded = prevExpanded === entry.path ? null : entry.path;
+    store.update((cur) => ({
+      ...cur,
+      expandedPath: nextExpanded,
+      preview: nextExpanded ? { status: "loading", text: "", truncated: false, error: "" } : null,
+    }));
+    if (nextExpanded) void fillPreview(entry);
+  };
+
+  const mounted = mountIsland(
+    container,
+    <ChangesPanel
+      store={store}
+      host={host}
+      logic={logic}
+      onToggleOpen={(nextOpen) => store.update((cur) => ({ ...cur, open: nextOpen }))}
+      onTogglePreview={handleTogglePreview}
+    />,
+  );
+
+  return {
+    element: container,
+    mount(target: Element | null) {
+      if (target && container.parentElement !== target) target.appendChild(container);
+    },
+    setRun(nextRunId: string | null, runWorkdir?: string | null) {
+      const id = nextRunId || null;
+      const wd = String(runWorkdir ?? "").trim() || null;
+      if (id === store.getSnapshot().runId && wd === claimedWorkdir) return;
+      claimedWorkdir = wd;
+      gitRepo = false;
+      store.update((cur) => ({
+        ...cur,
+        runId: id,
+        status: "idle",
+        error: "",
+        changes: [],
+        knownWrites: [],
+        expandedPath: null,
+        preview: null,
+        nowMs: now(),
+      }));
+      if (id) void load();
+    },
+    setKnownWrites(files) {
+      const next: ChangeEntry[] = [];
+      for (const f of files ?? []) {
+        const path = typeof f === "string" ? f : String(f?.path ?? "").trim();
+        if (!path) continue;
+        next.push({
+          path,
+          ops: ["write"],
+          count:
+            typeof f === "object" && f && Number.isFinite(Number(f.writes)) ? Number(f.writes) : 1,
+          lastAt: null,
+          outOfScope: false,
+          exists: true,
+          sizeBytes: null,
+          mtimeMs: null,
+          git: null,
+        });
+      }
+      store.update((cur) => ({ ...cur, knownWrites: next }));
+    },
+    refresh: () => load(),
+    reveal() {
+      if (!store.getSnapshot().runId) return false;
+      store.update((cur) => ({ ...cur, open: true, flashRev: cur.flashRev + 1 }));
+      const section = container.querySelector("details");
+      section?.scrollIntoView?.({ block: "nearest" });
+      host.onAnnounce?.("已定位到本次运行的变更列表");
+      return true;
+    },
+    isGitRepo: () => gitRepo,
+    getState() {
+      const s = store.getSnapshot();
+      return {
+        runId: s.runId,
+        status: s.status,
+        error: s.error,
+        changes: s.changes,
+        expandedPath: s.expandedPath,
+      };
+    },
+    unmount() {
+      mounted.unmount();
+      container.remove();
     },
   };
 }
