@@ -33,6 +33,16 @@ import {
   type ChangesPanelStoreState,
 } from "./islands/ChangesPanel";
 import {
+  ActionDock,
+  type ActionDockCallbacks,
+  type ActionDockLogic,
+  type ActionDockStoreState,
+  type PendingHandoffRecord,
+  type PendingPlanApproval,
+  type PendingQuestionRecord,
+  type PlanFace,
+} from "./islands/ActionDock";
+import {
   SchedulesView,
   type ScheduleEntry,
   type SchedulePreset,
@@ -115,6 +125,7 @@ export { FilePreviewPanel } from "./islands/FilePreviewPanel";
 export { MemoryPanel } from "./islands/MemoryPanel";
 export { GlobalSearchPanel } from "./islands/GlobalSearchPanel";
 export { SchedulesView } from "./islands/SchedulesView";
+export { ActionDock } from "./islands/ActionDock";
 
 export interface AttentionBarHost {
   getStore?: () => NotificationStoreSnapshot | null;
@@ -1772,6 +1783,9 @@ export function initFilePreviewIsland(
 
   const container = doc.createElement("div");
   container.dataset.islandHost = "file-preview";
+  // 维持 #right-rail-preview 子节点可见性契约：railPreviewHasContent() 按直接子元素 !el.hidden 判定。
+  // 关闭态必须 hidden=true，否则窄/中屏初始化会被误判为预览已打开，从而拉起 #right-rail-scrim 遮罩。
+  container.hidden = true;
   const slot =
     doc.getElementById("right-rail-preview") ??
     doc.getElementById("right-rail") ??
@@ -1818,6 +1832,7 @@ export function initFilePreviewIsland(
     if (!wasOpen) {
       restoreFocusTo = doc.activeElement as HTMLElement | null;
     }
+    container.hidden = false;
     store.update((prev) => ({
       ...prev,
       open: true,
@@ -1838,6 +1853,7 @@ export function initFilePreviewIsland(
   const closePreview = () => {
     if (!store.getSnapshot().open) return;
     renderToken += 1;
+    container.hidden = true;
     store.update((prev) => ({ ...prev, open: false, expanded: false }));
     dispatchRailEvent("preview:content");
     if (
@@ -2546,6 +2562,119 @@ export function initSchedulesViewIsland(
       if (openBtn) openBtn.removeEventListener("click", onOpenBtnClick);
       mounted.unmount();
       container.remove();
+    },
+  };
+}
+
+export interface ActionDockRenderPayload {
+  state: {
+    runId?: string | null;
+    plan?: { subtasks?: unknown[] } | null;
+    [key: string]: unknown;
+  };
+  faces: {
+    action?: {
+      awaitingPlan?: boolean;
+      awaitingQuestion?: boolean;
+      awaitingHandoff?: boolean;
+      question?: PendingQuestionRecord | null;
+      planApproval?: PendingPlanApproval | null;
+      handoff?: PendingHandoffRecord | null;
+      pendingApprovals?: unknown[];
+      childApprovalCount?: number;
+      blockers?: unknown[];
+    };
+    plan?: PlanFace | null;
+  };
+  isRunning: boolean;
+  callbacks: ActionDockCallbacks;
+}
+
+export interface ActionDockIslandApi {
+  render(payload: ActionDockRenderPayload | null): void;
+  clear(): void;
+  unmount(): void;
+}
+
+/**
+ * 供旧壳 `ui/public/shell/main.js` 调用的 React 19 决策坞（#action-dock）挂载入口（Phase 3 Wave 5-D）。
+ * 接管审批卡、提问卡、计划确认门、交接提议与子代理审批提示，原生保留拒绝理由输入框内容不随 SSE 丢失。
+ */
+export function initActionDockIsland(
+  dockEl: HTMLElement | null,
+  logic: ActionDockLogic,
+): ActionDockIslandApi | null {
+  if (!dockEl) return null;
+  dockEl.dataset.islandHost = "action-dock";
+
+  const emptyState: ActionDockStoreState = {
+    visible: false,
+    runId: null,
+    isRunning: false,
+    runClosed: false,
+    question: null,
+    planApproval: null,
+    plan: null,
+    planSubtaskCount: 0,
+    handoff: null,
+    pendingApprovals: [],
+    childAgentsWithApprovals: [],
+    callbacks: {},
+  };
+
+  const store = createExternalStore<ActionDockStoreState>(emptyState);
+
+  const renderPayload = (payload: ActionDockRenderPayload | null) => {
+    if (!payload) {
+      dockEl.hidden = true;
+      store.setSnapshot(emptyState);
+      return;
+    }
+    const { state, faces, isRunning, callbacks } = payload;
+    const action = faces.action ?? {};
+    const pendingApprovals = logic.visiblePendingApprovals(state);
+    const childAgentsWithApprovals = logic
+      .deriveChildAgents(state)
+      .filter((a) => a.pendingApprovals > 0);
+    const runClosed = logic.runHasClosed(state);
+    const plan = faces.plan ?? null;
+    const planSubtaskCount = plan?.nodes?.length ?? state.plan?.subtasks?.length ?? 0;
+
+    const visible = Boolean(
+      (action.awaitingPlan && !runClosed) ||
+        action.awaitingQuestion ||
+        action.awaitingHandoff ||
+        pendingApprovals.length > 0 ||
+        childAgentsWithApprovals.length > 0 ||
+        (action.blockers?.length ?? 0) > 0,
+    );
+
+    dockEl.hidden = !visible;
+    store.setSnapshot({
+      visible,
+      runId: state.runId ?? null,
+      isRunning: Boolean(isRunning),
+      runClosed,
+      question: action.question ?? null,
+      planApproval: action.planApproval ?? null,
+      plan,
+      planSubtaskCount,
+      handoff: action.handoff ?? null,
+      pendingApprovals,
+      childAgentsWithApprovals,
+      callbacks: callbacks ?? {},
+    });
+  };
+
+  const mounted = mountIsland(dockEl, <ActionDock store={store} logic={logic} />);
+
+  return {
+    render: renderPayload,
+    clear() {
+      renderPayload(null);
+    },
+    unmount() {
+      mounted.unmount();
     },
   };
 }

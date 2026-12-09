@@ -5466,11 +5466,15 @@ export function renderRunDetail(state, callbacks) {
    * 分"变高别动、变矮才补"两种情形，判反一次就把刚冒出来的待办推出视野。
    * 布局改对之后这段逻辑连同它的测试一起删掉了——**根因修掉，补丁就是负债**。
    */
-  patchUserQuestion(parts, faces, callbacks);
-  patchPlanGate(parts, state, faces, callbacks);
-  patchHandoffRail(parts, state, faces, callbacks);
-  patchApprovalRail(parts, state, isRunning, callbacks);
-  patchUnverifiedRail(parts, faces, callbacks);
+  if (actionDockRenderer) {
+    actionDockRenderer({ state, faces, isRunning, callbacks });
+  } else {
+    patchUserQuestion(parts, faces, callbacks);
+    patchPlanGate(parts, state, faces, callbacks);
+    patchHandoffRail(parts, state, faces, callbacks);
+    patchApprovalRail(parts, state, isRunning, callbacks);
+    patchUnverifiedRail(parts, faces, callbacks);
+  }
   patchLiveStrip(parts, state, isRunning, callbacks.liveText ?? "", callbacks.liveThinking ?? "", harness);
   patchCampaignStrip(parts, state, callbacks);
   patchConversation(
@@ -5485,10 +5489,23 @@ export function renderRunDetail(state, callbacks) {
     text: callbacks.liveText,
     thinking: callbacks.liveThinking,
   });
-  patchChildApprovalHint(parts, state, callbacks);
+  if (!actionDockRenderer) {
+    patchChildApprovalHint(parts, state, callbacks);
+  }
   patchDetailRail(parts, state, faces, callbacks);
   patchOutcomeCard(parts, state, overview, faces, callbacks);
   patchUsageFooter(parts, state);
+}
+
+let actionDockRenderer = null;
+
+/**
+ * 注册 React 19 决策坞（#action-dock）渲染器（Phase 3 Wave 5-D）。
+ * 传入 null 恢复旧版命令式补丁路径。
+ * @param {((payload: { state: any, faces: any, isRunning: boolean, callbacks: any } | null) => void) | null} fn
+ */
+export function setActionDockRenderer(fn) {
+  actionDockRenderer = typeof fn === "function" ? fn : null;
 }
 
 /** L3 下钻标签集合。overview 是历史别名——旧链接落到 Loop 面 */
@@ -5518,7 +5535,19 @@ export function normalizeTab(tab) {
  */
 function ensureActionDock() {
   const dock = document.getElementById("action-dock");
-  if (!dock) return { actionRail: null, userQuestion: null, planGate: null, handoff: null, approvals: null, approvalsDone: null, childApprovalHint: null, unverified: null };
+  if (!dock || actionDockRenderer) {
+    return {
+      dock: dock ?? null,
+      actionRail: null,
+      userQuestion: null,
+      planGate: null,
+      handoff: null,
+      approvals: null,
+      approvalsDone: null,
+      childApprovalHint: null,
+      unverified: null,
+    };
+  }
   if (!dock.querySelector(".action-rail")) {
     dock.innerHTML =
       '<div class="action-rail" hidden>' +
@@ -11798,6 +11827,7 @@ export function isDesignTemplatePrompt(text) {
  * 欢迎页只留标识与输入框，像 Cowork 一样干净。文案能教的，引导（onboarding）会教。
  */
 export function renderEmptyState(_hasRuns, _opts = {}) {
+  actionDockRenderer?.(null);
   const mainEl = document.getElementById("main-area");
   if (!mainEl) return;
   const designClass = _opts.designModeActive ? " empty-state--design" : "";

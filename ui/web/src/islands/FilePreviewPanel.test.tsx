@@ -39,6 +39,7 @@ describe("FilePreviewPanel React 19 Island (Phase 3 Wave 4-B)", () => {
     });
 
     expect(api!.isOpen()).toBe(false);
+    expect(api!.element.hidden).toBe(true);
 
     act(() => {
       expect(
@@ -47,6 +48,7 @@ describe("FilePreviewPanel React 19 Island (Phase 3 Wave 4-B)", () => {
     });
 
     expect(api!.isOpen()).toBe(true);
+    expect(api!.element.hidden).toBe(false);
     expect(onAnnounce).toHaveBeenCalledWith("文件预览已打开：spec.md");
 
     await waitFor(() => {
@@ -65,5 +67,6 @@ describe("FilePreviewPanel React 19 Island (Phase 3 Wave 4-B)", () => {
 
     fireEvent.keyDown(document, { key: "Escape" });
     expect(api!.isOpen()).toBe(false);
+    expect(api!.element.hidden).toBe(true);
   });
 });

@@ -1284,21 +1284,40 @@ function getFilteredRuns() {
 
 let sidebarRunListApi = null;
 {
-  // Phase 3 Wave 2-B：优先挂载 React 19 + CSS Modules 侧栏会话列表；未执行 ui:build 时无感回退旧版 renderRunList。
+  // Phase 3 Wave 2-B + 5-D：优先挂载 React 19 侧栏会话列表与决策坞（#action-dock）；未执行 ui:build 时无感回退旧版。
   const runListMount = document.getElementById("run-list");
-  if (runListMount) {
-    const runListIslandsUrl = "/web/islands.js";
-    Promise.all([import(/* @vite-ignore */ runListIslandsUrl), import("/app.js")])
+  const actionDockMount = document.getElementById("action-dock");
+  if (runListMount || actionDockMount) {
+    const coreIslandsUrl = "/web/islands.js";
+    Promise.all([import(/* @vite-ignore */ coreIslandsUrl), import("/app.js")])
       .then(([islands, appMod]) => {
-        if (typeof islands.initSidebarRunListIsland !== "function") return;
-        sidebarRunListApi = islands.initSidebarRunListIsland(runListMount, {
-          groupRunsByWorkdir: appMod.groupRunsByWorkdir,
-          runItemStateFace: appMod.runItemStateFace,
-          resolveDisplayedTitle: appMod.resolveDisplayedTitle,
-        });
-        if (sidebarRunListApi) refreshRunListView();
+        if (runListMount && typeof islands.initSidebarRunListIsland === "function") {
+          sidebarRunListApi = islands.initSidebarRunListIsland(runListMount, {
+            groupRunsByWorkdir: appMod.groupRunsByWorkdir,
+            runItemStateFace: appMod.runItemStateFace,
+            resolveDisplayedTitle: appMod.resolveDisplayedTitle,
+          });
+          if (sidebarRunListApi) refreshRunListView();
+        }
+        if (
+          actionDockMount &&
+          typeof islands.initActionDockIsland === "function" &&
+          typeof appMod.setActionDockRenderer === "function"
+        ) {
+          const actionDockApi = islands.initActionDockIsland(actionDockMount, {
+            describeApprovalAction: appMod.describeApprovalAction,
+            runHasClosed: appMod.runHasClosed,
+            visiblePendingApprovals: appMod.visiblePendingApprovals,
+            deriveChildAgents: appMod.deriveChildAgents,
+            renderPlanReviewHtml: appMod.renderPlanReviewHtml,
+            collectPlanGateEdits: appMod.collectPlanGateEdits,
+          });
+          if (actionDockApi) {
+            appMod.setActionDockRenderer((payload) => actionDockApi.render(payload));
+          }
+        }
       })
-      .catch(() => { /* 未构建时回退旧版 renderRunList */ });
+      .catch(() => { /* 未构建时回退旧版 renderRunList / patchApprovalRail */ });
   }
 }
 

@@ -97,6 +97,7 @@ export async function runUiLayoutThemesAudit(
         .sort(),
     );
     const expectedIslands = [
+      "action-dock",
       "artifacts",
       "command-center",
       "command-palette",
