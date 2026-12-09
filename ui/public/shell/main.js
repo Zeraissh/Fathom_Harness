@@ -5981,7 +5981,7 @@ import("/features/command-palette.js").then((palette) => {
 // 动态加载，失败不影响主流程。事件经 batcher 节拍里的 notificationsApi.ingest
 // 逐条喂入；run 列表刷新（loadRuns / 生命周期流）后调 syncRuns 对账。
 import("/features/notifications.js").then((notifications) => {
-  notificationsApi = registerFloatingPanel(notifications.initNotifications({
+  const notifHost = {
     getRuns: () => runs,
     getRunTitle: (runId) =>
       runs.find((r) => r.runId === runId)?.task ?? runStates.get(runId)?.task ?? null,
@@ -5995,11 +5995,7 @@ import("/features/notifications.js").then((notifications) => {
     onAnnounce: (msg) => announceStatus(msg),
     // 浮层互斥（E13）：铃铛的触发器是模块自己绑的，开前先关其余三块
     onOpen: () => closeOtherFloatingPanels(notificationsApi),
-  }));
-  // 初始化时 run 列表多半已经就位：立刻播种基线（不生成历史条目）
-  notificationsApi.syncRuns();
-  // T20「待你处理」聚合条：数据源就是上面这个 store，不建第二份账本。
-  // 必须等通知中心就绪再挂——它没 store 可读时只会恒隐藏，白挂一次。
+  };
   const attnMount = document.getElementById("attention-mount");
   const attnHost = {
     getStore: () => notificationsApi?.getStore?.() ?? null,
@@ -6012,10 +6008,12 @@ import("/features/notifications.js").then((notifications) => {
     onOpenPanel: () => notificationsApi?.open?.(),
     onAnnounce: (msg) => announceStatus(msg),
   };
-  // Phase 1 试点 Island：优先挂载 React 19 聚合条；未执行 ui:build 时无感回退旧版。
+  // Phase 3 Wave 1-B：优先挂载 React 19 通知中心 + 聚合条；未执行 ui:build 时无感回退旧版。
   const islandsModuleUrl = "/web/islands.js";
   import(/* @vite-ignore */ islandsModuleUrl)
     .then((islands) => {
+      notificationsApi = registerFloatingPanel(islands.initNotificationsIsland(notifHost, notifications));
+      notificationsApi.syncRuns();
       attentionBarApi = islands.initAttentionBarIsland(attnMount, {
         ...attnHost,
         deriveSummary: notifications.deriveAttentionSummary,
@@ -6023,13 +6021,15 @@ import("/features/notifications.js").then((notifications) => {
       });
       attentionBarApi?.refresh();
     })
-    .catch(() =>
-      import("/features/attention-bar.js").then((attn) => {
+    .catch(() => {
+      notificationsApi = registerFloatingPanel(notifications.initNotifications(notifHost));
+      notificationsApi.syncRuns();
+      return import("/features/attention-bar.js").then((attn) => {
         attentionBarApi = attn.initAttentionBar(attnMount, attnHost);
         attentionBarApi?.refresh();
-      }),
-    )
-    .catch(() => { /* 聚合条是增强项，加载失败静默降级 */ });
+      });
+    })
+    .catch(() => { /* 通知中心与聚合条是增强项，加载失败静默降级 */ });
 }).catch(() => { /* 通知中心是增强项，加载失败静默降级 */ });
 
 // ---- 记忆面板（T5）----

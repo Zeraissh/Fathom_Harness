@@ -13,11 +13,18 @@ import {
   type CommandPaletteLogic,
   type CommandPaletteStoreState,
 } from "./islands/CommandPalette";
+import {
+  NotificationsPanel,
+  type NotifGroupRecord,
+  type NotifItemRecord,
+  type NotificationsViewState,
+} from "./islands/NotificationsPanel";
 
 export { createExternalStore, useExternalStore } from "./bridge/store";
 export { mountIsland } from "./bridge/mountIsland";
 export { AttentionBar, ATTENTION_KIND_ICONS } from "./islands/AttentionBar";
 export { CommandPalette } from "./islands/CommandPalette";
+export { NotificationsPanel } from "./islands/NotificationsPanel";
 
 export interface AttentionBarHost {
   getStore?: () => NotificationStoreSnapshot | null;
@@ -158,4 +165,329 @@ export function initCommandPaletteIsland(
       container.remove();
     },
   };
+}
+
+export interface NotificationsHost {
+  getRuns?: () => Array<{ runId: string; task?: string; status?: string; createdAt?: number; stopReason?: string | null }>;
+  getRunTitle?: (runId: string) => string | null;
+  getDeliveryFace?: (runId: string, stopReason?: string | null) => unknown;
+  onOpenConversation?: (runId: string) => void;
+  onRevealDock?: (runId: string) => void;
+  onAnnounce?: (msg: string) => void;
+  onOpen?: () => void;
+}
+
+export interface NotificationsStoreRaw {
+  items: NotifItemRecord[];
+  endedRunIds?: string[];
+  [key: string]: unknown;
+}
+
+export interface NotificationsLogic {
+  createNotificationStore: () => NotificationsStoreRaw;
+  restoreReadState: (storage: Storage | null, store: NotificationsStoreRaw) => NotificationsStoreRaw;
+  persistReadState: (storage: Storage | null, store: NotificationsStoreRaw) => void;
+  applyReadIds: (store: NotificationsStoreRaw, ids: Set<string>) => NotificationsStoreRaw;
+  loadPromptChoice: (storage: Storage | null) => string | null;
+  persistPromptChoice: (storage: Storage | null, choice: string) => void;
+  decisionUnreadCount: (store: NotificationsStoreRaw) => number;
+  groupStoreItems: (store: NotificationsStoreRaw) => NotifGroupRecord[];
+  markRead: (store: NotificationsStoreRaw, id: string) => NotificationsStoreRaw;
+  markAllRead: (store: NotificationsStoreRaw) => NotificationsStoreRaw;
+  applyRunEventToStore: (
+    store: NotificationsStoreRaw,
+    input: Record<string, unknown>,
+  ) => { store: NotificationsStoreRaw; added: NotifItemRecord[] };
+  syncRunsToStore: (
+    store: NotificationsStoreRaw,
+    runs: unknown[],
+    now: number,
+    getFace: (run: { runId: string; stopReason?: string | null }) => unknown,
+  ) => { store: NotificationsStoreRaw; added: NotifItemRecord[] };
+  removeRunFromStore: (store: NotificationsStoreRaw, runId: string) => NotificationsStoreRaw;
+  shouldSendSystemNotification: (input: Record<string, unknown>) => boolean;
+  systemMergeKey: (runId: string, kind: string) => string;
+  shouldPromptForPermission: (permission: string | null, promptChoice: string | null) => boolean;
+  formatRelTime: (at: number, now: number) => string;
+}
+
+export interface NotificationsIslandApi {
+  open(): void;
+  close(): void;
+  isOpen(): boolean;
+  element: HTMLElement;
+  ingest(runId: string, sseEvent: { seq?: number; source?: string; event?: Record<string, unknown> }): void;
+  syncRuns(): void;
+  removeRun(runId: string): void;
+  getStore(): NotificationsStoreRaw;
+  unmount(): void;
+}
+
+/**
+ * 供旧壳 `ui/public/shell/main.js` 调用的 React 19 通知中心挂载入口（Phase 3 Wave 1-B）。
+ * 复用 `features/notifications.js` 的全部纯 reducer 逻辑与状态账本，零逻辑分叉。
+ */
+export function initNotificationsIsland(
+  host: NotificationsHost,
+  logic: NotificationsLogic,
+  env: {
+    doc?: Document;
+    win?: Window;
+    storage?: Storage | null;
+    NotificationCtor?: typeof Notification | null;
+    now?: () => number;
+  } = {},
+): NotificationsIslandApi {
+  const doc = env.doc ?? document;
+  const win = env.win ?? window;
+  const now = env.now ?? (() => Date.now());
+  const storage = env.storage !== undefined ? env.storage : safeLocalStorage(win);
+  const winNotif = (win as Window & { Notification?: typeof Notification }).Notification;
+  const NotificationCtor =
+    env.NotificationCtor !== undefined
+      ? env.NotificationCtor
+      : typeof winNotif === "function"
+        ? winNotif
+        : null;
+
+  const bell = doc.getElementById("notifications-btn");
+  const badge = doc.getElementById("notifications-badge");
+
+  const container = doc.createElement("div");
+  container.dataset.islandHost = "notifications";
+  doc.body.appendChild(container);
+
+  let rawStore = logic.restoreReadState(storage, logic.createNotificationStore());
+  const readIds = new Set(rawStore.items.filter((i) => i.read).map((i) => i.id));
+  const systemSentAt = new Map<string, number>();
+  let restoreFocusTo: HTMLElement | null = null;
+  let promptChoice = logic.loadPromptChoice(storage);
+
+  const permissionState = (): string | null =>
+    NotificationCtor ? String(NotificationCtor.permission ?? "default") : null;
+
+  const titleOf = (item: NotifItemRecord): string =>
+    host.getRunTitle?.(item.runId) ?? item.runTitle ?? "";
+
+  const computeView = (open: boolean, promptVisible: boolean): NotificationsViewState => ({
+    open,
+    promptVisible,
+    groups: logic.groupStoreItems(rawStore),
+    allRead: rawStore.items.every((i) => Boolean(i.read)),
+    nowMs: now(),
+  });
+
+  const viewStore = createExternalStore<NotificationsViewState>(computeView(false, false));
+
+  const renderBadge = () => {
+    if (!badge) return;
+    const n = logic.decisionUnreadCount(rawStore);
+    badge.hidden = n === 0;
+    badge.textContent = n > 99 ? "99+" : String(n);
+    if (bell) {
+      bell.setAttribute("aria-label", n > 0 ? `通知中心，${n} 项待你决定` : "通知中心");
+    }
+  };
+
+  const syncView = (override?: { open?: boolean; promptVisible?: boolean }) => {
+    const prev = viewStore.getSnapshot();
+    const nextOpen = override?.open ?? prev.open;
+    const nextPrompt = override?.promptVisible ?? prev.promptVisible;
+    renderBadge();
+    viewStore.setSnapshot(computeView(nextOpen, nextPrompt));
+  };
+
+  const adoptStore = (next: NotificationsStoreRaw) => {
+    rawStore = logic.applyReadIds(next, readIds);
+  };
+
+  const closePanel = () => {
+    if (!viewStore.getSnapshot().open) return;
+    bell?.setAttribute("aria-expanded", "false");
+    syncView({ open: false });
+    if (restoreFocusTo && typeof restoreFocusTo.focus === "function") restoreFocusTo.focus();
+    restoreFocusTo = null;
+  };
+
+  const openPanel = () => {
+    if (viewStore.getSnapshot().open) return;
+    host.onOpen?.();
+    restoreFocusTo = doc.activeElement as HTMLElement | null;
+    bell?.setAttribute("aria-expanded", "true");
+    syncView({ open: true });
+  };
+
+  const openItem = (item: NotifItemRecord) => {
+    readIds.add(item.id);
+    rawStore = logic.markRead(rawStore, item.id);
+    logic.persistReadState(storage, rawStore);
+    closePanel();
+    syncView({ open: false });
+    if (item.category === "decision" && typeof host.onRevealDock === "function") {
+      host.onRevealDock(item.runId);
+    } else {
+      host.onOpenConversation?.(item.runId);
+    }
+    host.onAnnounce?.(`已打开：${titleOf(item) || item.runId}`);
+  };
+
+  const markAll = () => {
+    for (const i of rawStore.items) readIds.add(i.id);
+    rawStore = logic.markAllRead(rawStore);
+    logic.persistReadState(storage, rawStore);
+    syncView();
+    host.onAnnounce?.("全部通知已标为已读");
+  };
+
+  const maybeSystemNotify = (item: NotifItemRecord) => {
+    if (!NotificationCtor) return;
+    const key = logic.systemMergeKey(item.runId, String(item.kind));
+    const ok = logic.shouldSendSystemNotification({
+      kind: item.kind,
+      permission: permissionState(),
+      hidden: Boolean(doc.hidden),
+      focused: typeof doc.hasFocus === "function" ? doc.hasFocus() : true,
+      durationMs: item.durationMs,
+      lastSentAt: systemSentAt.get(key) ?? null,
+      now: now(),
+    });
+    if (!ok) return;
+    systemSentAt.set(key, now());
+    try {
+      const n = new NotificationCtor(`${item.label} · ${titleOf(item) || "会话"}`, {
+        body: item.detail ?? "",
+        tag: key,
+      });
+      if (n) {
+        n.onclick = () => {
+          win.focus?.();
+          openItem(item);
+        };
+      }
+    } catch {
+      /* 权限中途被收走时静默降级 */
+    }
+  };
+
+  const maybeShowPrompt = () => {
+    if (viewStore.getSnapshot().promptVisible) return;
+    const hasPending = rawStore.items.some((i) => i.category === "decision");
+    if (!hasPending) return;
+    if (!logic.shouldPromptForPermission(permissionState(), promptChoice)) return;
+    syncView({ promptVisible: true });
+  };
+
+  const onAllowPrompt = () => {
+    syncView({ promptVisible: false });
+    if (!NotificationCtor || typeof NotificationCtor.requestPermission !== "function") return;
+    try {
+      const done = (result: string) => {
+        promptChoice = result === "granted" ? "granted" : "dismissed";
+        logic.persistPromptChoice(storage, promptChoice);
+      };
+      const ret = NotificationCtor.requestPermission(done);
+      if (ret && typeof ret.then === "function") void ret.then(done);
+    } catch {
+      /* 静默降级 */
+    }
+  };
+
+  const onDismissPrompt = () => {
+    promptChoice = "dismissed";
+    logic.persistPromptChoice(storage, promptChoice);
+    syncView({ promptVisible: false });
+  };
+
+  const onBellClick = () => {
+    if (viewStore.getSnapshot().open) closePanel();
+    else openPanel();
+  };
+  const onDocKeyDown = (event: KeyboardEvent) => {
+    if (event.key === "Escape" && viewStore.getSnapshot().open) {
+      event.preventDefault();
+      closePanel();
+    }
+  };
+
+  bell?.addEventListener("click", onBellClick);
+  doc.addEventListener("keydown", onDocKeyDown);
+  renderBadge();
+
+  const mounted = mountIsland(
+    container,
+    <NotificationsPanel
+      store={viewStore}
+      titleOf={titleOf}
+      formatRelTime={logic.formatRelTime}
+      onOpenItem={openItem}
+      onMarkAllRead={markAll}
+      onClose={closePanel}
+      onAllowPrompt={onAllowPrompt}
+      onDismissPrompt={onDismissPrompt}
+    />,
+  );
+
+  return {
+    open: openPanel,
+    close: closePanel,
+    isOpen: () => viewStore.getSnapshot().open,
+    element: container,
+    ingest(runId, sseEvent) {
+      const runTitle = host.getRunTitle?.(runId) ?? "";
+      const runs = host.getRuns?.() ?? [];
+      const createdAt = runs.find((r) => r.runId === runId)?.createdAt ?? null;
+      const beforeSize = rawStore.items.length;
+      const event = sseEvent?.event ?? {};
+      const stopReason =
+        event.type === "run_end" && event.mainStopReason != null
+          ? String(event.mainStopReason)
+          : null;
+      const result = logic.applyRunEventToStore(rawStore, {
+        runId,
+        runTitle,
+        seq: Number(sseEvent?.seq ?? 0),
+        source: String(sseEvent?.source ?? "main"),
+        event,
+        now: now(),
+        runCreatedAt: createdAt,
+        face: host.getDeliveryFace?.(runId, stopReason) ?? null,
+      });
+      adoptStore(result.store);
+      if (result.added.length === 0) {
+        if (beforeSize !== rawStore.items.length) syncView();
+        return;
+      }
+      for (const item of result.added) maybeSystemNotify(item);
+      maybeShowPrompt();
+      syncView();
+    },
+    syncRuns() {
+      const runs = host.getRuns?.() ?? [];
+      const result = logic.syncRunsToStore(rawStore, runs, now(), (run) =>
+        host.getDeliveryFace?.(run.runId, run.stopReason) ?? null,
+      );
+      adoptStore(result.store);
+      for (const item of result.added) maybeSystemNotify(item);
+      syncView();
+    },
+    removeRun(runId) {
+      rawStore = logic.removeRunFromStore(rawStore, runId);
+      syncView();
+    },
+    getStore: () => rawStore,
+    unmount() {
+      bell?.removeEventListener("click", onBellClick);
+      doc.removeEventListener("keydown", onDocKeyDown);
+      mounted.unmount();
+      container.remove();
+    },
+  };
+}
+
+function safeLocalStorage(win: Window): Storage | null {
+  try {
+    return win?.localStorage ?? null;
+  } catch {
+    return null;
+  }
 }
